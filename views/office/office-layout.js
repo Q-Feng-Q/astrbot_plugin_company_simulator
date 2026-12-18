@@ -124,9 +124,12 @@ export function buildCampusFloor(r,a,f){
     for(const side of [-1,1])B(x+(along?side*1.18:0),1.18,z+(along?0:side*1.18),.105,2.35,.105,dark);
     if(team){B(l+.6,1.78,(n+s)*.5,.09,1.2,2.45,white);B(l+.66,1.83,(n+s)*.5,.04,.055,2.1,grass);plant(h-.65,s-.69);}
   }
+  const panel=f===2?blend(wood,leather,.23):blend(p.wall,stone,.48);
+  const trim=f===2?blend(brass,dark,.39):blend(dark,stone,.23);
   for(const [x0,z0,x1,z1] of WALLS[f]){
-    bar(x0,z0,x1,z1,1.05,.12,p.wall,0,"concrete");
-    bar(x0,z0,x1,z1,.055,.16,dark,1.05);
+    bar(x0,z0,x1,z1,1.05,.12,panel,0,f===2?"veneer":"wainscot");
+    bar(x0,z0,x1,z1,.12,.15,dark,0,"metal");
+    bar(x0,z0,x1,z1,.044,.16,trim,1.05,"metal");
   }
   const railing=(x0,z0,x1,z1)=>{bar(x0,z0,x1,z1,.09,.15,dark,1.02);
     const n=Math.ceil(Math.hypot(x1-x0,z1-z0)/1.65);

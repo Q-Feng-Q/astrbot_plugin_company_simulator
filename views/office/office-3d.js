@@ -16,7 +16,7 @@ import { ChairmanTour } from "./chairman-tour.js";
 
   const materialAtlasUrl=new URL("./materials/material-atlas.jpg",import.meta.url).href;
   const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9,
-    planks:10,pavers:11,carpet:12};
+    planks:10,pavers:11,carpet:12,plaster:13,wainscot:14,veneer:15,acoustic:16};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
@@ -179,8 +179,43 @@ import { ChairmanTour } from "./chairman-tour.js";
           // Reuse the atlas sample for local finish variation, fading with the grain.
           float grain=0.0;
           vec3 samplePoint=vWorld;
-          // Floor finishes reuse the existing atlas. Keep joints off furniture and walls.
-          if(material>9.5){
+          // Sample wall finishes in world space, shared by cutaway and eye-level views.
+          float textureGain=1.;
+          if(material>12.5){
+            bool panel=material>13.5&&material<15.5;
+            bool veneer=panel&&material>14.5;
+            bool ceiling=material>15.5;
+            material=veneer?1.:3.;
+            textureGain=veneer?.84:(panel?.29:.18);
+            if(ceiling){
+              samplePoint*=2.2;
+            }else if(abs(n.y)<.5){
+              float u=abs(n.x)>.5?vWorld.z:vWorld.x;
+              float h=mod(vWorld.y-.02,3.8);
+              float fade=close*smoothstep(.05,.32,abs(dot(n,viewDir)));
+              // Darken the wall behind the skirting, cap and ceiling reveals.
+              float shade=1.-smoothstep(.10,.31,h);
+              shade+=1.-smoothstep(.0,.13,abs(h-1.08));
+              shade+=smoothstep(2.58,2.94,h);
+              albedo*=1.-shade*.16;
+              if(panel){
+                float bay=veneer?.76:1.18;
+                float seam=abs(fract(u/bay+.5)-.5)*bay;
+                float width=.006+distanceToEye*.0018;
+                float joint=1.-smoothstep(.002,width,seam);
+                float bevel=smoothstep(.002,width,seam)-smoothstep(width,width+.009,seam);
+                float tone=fract(floor(u/bay)*.618)-.5;
+                albedo*=1.+fade*(tone*(veneer?.13:.045)-joint*.35+bevel*.09);
+                // Rotate the wood photograph to follow the vertical veneer.
+                if(veneer)samplePoint=vec3(h*1.8,u+tone*.31,h*1.8);
+              }else{
+                samplePoint*=1.6;
+                // Soft spill from the perimeter lighting, absent after closing.
+                float wash=smoothstep(2.12,2.92,h)*smoothstep(.7,.98,uLight);
+                albedo+=vec3(.095,.071,.038)*wash;
+              }
+            }
+          }else if(material>9.5){
             bool plank=material<10.5, carpet=material>11.5;
             material=plank?1.0:(carpet?4.0:2.0);
             if(n.y>.95&&close>.005){
@@ -215,7 +250,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               // tiles bleeding into the near-field mip levels.
               vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
               float luma=dot(texel,vec3(.2126,.7152,.0722));
-              grain=clamp(luma-.54,-.36,.31)*detail;
+              grain=clamp(luma-.54,-.36,.31)*detail*textureGain;
               float strength=.52+.39*wood+.10*stone+.15*fabric;
               albedo*=1.0+grain*strength;
               // Keep a little of the warm/cool variation in the wood photograph.
@@ -224,7 +259,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               // Neutral, cheap texture-like grain if the offline photo fails.
               vec2 uv=materialUV(samplePoint,n,wood,stone,fabric);
               float fine=sin(uv.x*34.0+sin(uv.y*41.0))*sin(uv.y*71.0+uv.x*24.0);
-              albedo*=1.0+fine*.032*detail;
+              albedo*=1.0+fine*.032*detail*textureGain;
             }
           }
           // Keep dominant indirect sky light separate from the softer, warmer
@@ -965,10 +1000,12 @@ import { ChairmanTour } from "./chairman-tour.js";
         const exterior=(along&&(z===0||z===40))||(!along&&(x===0||x===52));
         if(!exterior){
           // Continue the existing collision-aligned partition to full eye-height.
-          bar(1.96,1.86,.11,wall);
+          this.material("plaster",()=>bar(1.99,1.90,.12,wall));
           continue;
         }
-        bar(1.12,.10,.22,frame);bar(2.68,.38,.13,wall);
+        this.material("metal",()=>bar(1.12,.10,.22,frame));
+        this.material("plaster",()=>bar(2.71,.44,.13,wall));
+        this.material("metal",()=>bar(2.49,.045,.15,frame));
         const panes=Math.max(1,Math.round(length/2.1));
         for(let i=0;i<=panes;i++){
           const t=i/panes,xx=x0+(x1-x0)*t,zz=z0+(z1-z0)*t;
@@ -982,7 +1019,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       for(const [id,{floor:roomFloor,rect:[x0,x1,z0,z1],door}] of Object.entries(ROOM_PLAN)){
         if(roomFloor!==floor||!door)continue;
         const x=(x0+x1)*.5,z=(z0+z1)*.5,w=x1-x0,d=z1-z0;
-        this.box(g,x,y+2.97,z,w+.01,.09,d+.01,ceiling);
+        this.material("acoustic",()=>this.box(g,x,y+2.97,z,w+.01,.09,d+.01,ceiling));
         // Details visible from eye level only: ceiling joints, perimeter
         // shadow line, and different fixture proportions for civic rooms.
         const cutsX=Math.max(2,Math.round(w/2.6)),cutsZ=Math.max(2,Math.round(d/2.4));
@@ -1010,6 +1047,29 @@ import { ChairmanTour } from "./chairman-tour.js";
         });
       }
       if(floor===2){
+        // A continuous layered landscape across three recessed linen panels.
+        const bronze=[.70,.51,.28],linen=[.96,.91,.79],ink=[.12,.29,.31];
+        const ridge=(x,k)=>y+1.99-k*.151+.106*Math.sin(x*3.8+k*2)+
+          .055*Math.sin(x*8.7-k)+.019*Math.sin(x*21+k);
+        for(const center of [27.8,29,30.2]){
+          this.material("wood",()=>this.box(g,center,y+1.98,7.90,1.11,1.19,.073,frame));
+          this.material("metal",()=>{
+            this.box(g,center,y+1.98,7.859,1.075,1.155,.014,bronze);
+            this.box(g,center,y+2.649,7.85,.64,.035,.18,bronze);
+          });
+          this.box(g,center,y+2.626,7.81,.59,.013,.065,this.state.lights_on?palette.lamp:frame);
+          this.material("fabric",()=>{
+            this.box(g,center,y+1.98,7.845,1.046,1.125,.02,linen);
+            if(center===29)this.sphere(g,center+.18,y+2.216,7.829,.14,.14,.006,[.86,.41,.22],24,6);
+            for(let k=0;k<3;k++){
+              const z=7.819-k*.008,tint=mix(linen,ink,.37+k*.28);
+              for(let i=0;i<32;i++){
+                const l=center-.523+i*1.046/32,r=l+1.046/32;
+                this.quad([l,y+1.418,z],[l,ridge(l,k),z],[r,ridge(r,k),z],[r,y+1.418,z],tint,[0,0,-1],g);
+              }
+            }
+          });
+        }
         // Stacked textile folds frame the chairman's view rather than leaving
         // a flat blue stripe behind the desk.
         const textile=mix(palette.wall,[.57,.52,.45],.61);
