@@ -95,9 +95,10 @@ export function buildCampusFloor(r,a,f){
   const p=r.palette,y=FLOOR_Y[f];
   const blend=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
   const stone=blend(p.surface,[.72,.75,.7],.48),dark=[.19,.23,.24],grass=[.39,.49,.3],white=[.93,.92,.86],brass=[.73,.55,.29],glass=[.51,.69,.73],wood=blend(p.desk,[.45,.28,.16],.4),leather=[.35,.22,.16];
-  const B=(x,h,z,w,ht,d,c)=>r.box(a,x,y+h,z,w,ht,d,c);
-  const S=(x,h,z,w,ht,d,c)=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5);
-  const C=(x,h,z,xx,hh,zz,rad,c)=>r.cylinder(a,[x,y+h,z],[xx,y+hh,zz],rad,c,8);
+  const material=(c,fn)=>r.material?r.material(c===wood?"wood":c===glass?"glass":c===stone?"stone":c===brass?"metal":c===leather?"fabric":c===grass?"foliage":"auto",fn):fn();
+  const B=(x,h,z,w,ht,d,c)=>material(c,()=>r.box(a,x,y+h,z,w,ht,d,c));
+  const S=(x,h,z,w,ht,d,c)=>material(c,()=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5));
+  const C=(x,h,z,xx,hh,zz,rad,c)=>material(c,()=>r.cylinder(a,[x,y+h,z],[xx,y+hh,zz],rad,c,8));
   const tile=([x0,x1,z0,z1],col=p.floor,h=.014,depth=.024)=>B((x0+x1)/2,h,(z0+z1)/2,x1-x0,depth,z1-z0,col);
   const bar=(x0,z0,x1,z1,h,w,col,base=0)=>B((x0+x1)/2,base+h/2,(z0+z1)/2,Math.abs(x1-x0)||w,h,Math.abs(z1-z0)||w,col);
   const bench=(x,z,w,c)=>{B(x,.48,z,w,.15,.62,c);B(x,.81,z+.25,w,.58,.12,c);for(const s of [-1,1]) B(x+s*w*.4,.23,z,.095,.47,.49,dark);};
@@ -176,9 +177,60 @@ export function buildCampusFloor(r,a,f){
     for(let i=0;i<3;i++)B(5.5+i*1.3,1.2,24,.25,.39,.25,i%2?dark:white);
     B(22,.57,37.8,6,1.1,1.25,wood);B(22,1.15,37.8,6.25,.12,1.42,stone);
     B(22,1.37,37.43,.72,.39,.075,dark);plant(13,38.7);plant(30,38.7);
+    // Reception: stacked stone reveals, vertical timber, service counter fittings.
+    B(22,.21,37.12,5.92,.12,.061,brass);
+    B(22,1.09,37.1,6.02,.075,.095,stone);
+    for(let i=0;i<28;i++){
+      const x=19.15+i*.21;
+      B(x,.64,37.115,.104,.83,.055,blend(wood,leather,(i%4)*.065));
+    }
+    B(22,1.205,37.22,6.22,.019,1.01,white);
+    B(22,1.295,37.49,.095,.22,.08,dark);
+    B(22,1.222,37.25,.4,.024,.15,dark);
+    B(23.42,1.225,37.57,.39,.03,.30,brass);
+    for(const x of [21,23]){
+      C(x,2.67,37.6,x,3.42,37.6,.018,dark);
+      C(x,2.58,37.6,x,2.65,37.6,.24,brass);
+      C(x,2.56,37.6,x,2.58,37.6,.221,white);
+    }
     meeting(42,36.6,12,6,2);
+    // Real conference equipment and carefully spaced floor finish.
+    tile([38.75,45.25,34.45,38.65],blend(stone,dark,.36),.042,.015);
+    B(42,.928,36.6,4.54,.021,.047,brass);
+    for(const x of [39.84,41.31,42.78,44.25]){
+      B(x,.936,36.6,.28,.026,.15,dark);
+      for(const side of [-1,1]){
+        B(x,.92,36.6+side*.38,.21,.014,.31,white);
+        C(x+.22,.917,36.6+side*.47,x+.22,1.05,36.6+side*.47,.052,glass);
+      }
+    }
+    B(45.1,1.87,39.72,3.5,1.54,.12,wood);
+    B(45.1,1.92,39.64,3.22,1.32,.043,dark);
+    B(45.1,1.92,39.612,3.09,1.18,.018,blend(glass,dark,.66));
+    B(45.1,1.31,39.587,.61,.04,.018,brass);
+    for(let i=0;i<10;i++)B(42.5+i*.52,2.92,36.6,.04,.055,1.24,wood);
+    B(42,2.84,36.6,5.82,.079,.079,white);
+
+    // Cafeteria counter has a real tiled kick plate and three service wells.
+    B(46,.18,10.451,9.96,.14,.07,dark);
+    B(46,.97,10.484,10,.054,.075,brass);
+    for(let i=0;i<12;i++)B(41.43+i*.83,.57,10.451,.785,.48,.021,blend(stone,white,i%3*.11));
+    for(const x of [42.9,45.9,48.9]){
+      B(x,1.03,10,.96,.06,.58,dark);
+      for(const dx of [-.31,0,.31]){
+        B(x+dx,1.073,10,.26,.034,.46,glass);
+        B(x+dx,1.094,10,.1,.026,.062,white);
+      }
+      B(x,1.32,9.7,1.21,.37,.031,glass);
+      for(const j of [-.59,.59]) B(x+j,1.22,9.7,.027,.40,.063,dark);
+    }
     for(const x of [41,44.1,47.2,50.3]){
       table(x,14.8,2.12,.93);
+      B(x,.879,14.33,2.13,.048,.035,brass);
+      B(x,.879,15.27,2.13,.048,.035,brass);
+      C(x,2.68,14.8,x,3.36,14.8,.023,dark);
+      S(x,2.59,14.8,.27,.107,.27,brass);
+      S(x,2.525,14.8,.215,.047,.215,white);
       for(const s of [-1,1])for(const j of [-.7,0,.7]){
         chair(x+j,14.8+s*.82,s,wood);S(x+j,.93,14.8+s*.29,.12,.012,.12,white);
       }
@@ -210,9 +262,43 @@ export function buildCampusFloor(r,a,f){
     for(const x of [2.4,9.3,16.5,23.6,30.5]){plant(x,38.5,1.45);bench(x,33.65,3.28,wood);}
     B(27,.91,3.4,6,.21,1.6,wood);B(27,.47,3.74,5.65,.83,.91,leather);
     B(27,.88,2.58,5.87,.028,.044,brass);chair(27,4.76,1,leather);
+    // Executive desk joinery, credenza and brushed-metal hardware.
+    B(27,1.015,3.35,5.72,.025,1.28,blend(wood,leather,.48));
+    B(27,1.034,3.35,2.72,.026,.84,leather);
+    B(27,1.055,3.24,.35,.039,.41,white);
+    B(27.38,1.058,3.2,.041,.027,.36,brass);
+    B(28.28,1.076,3.04,.64,.081,.46,stone);
+    B(28.28,1.29,3.03,.73,.36,.043,dark);
+    B(28.28,1.3,3.055,.665,.302,.014,blend(glass,dark,.38));
+    C(25.18,1.04,3.08,25.18,1.59,3.08,.026,brass);
+    S(25.18,1.58,3.08,.18,.07,.18,white);
+    for(const x of [24.7,29.3])for(let i=0;i<6;i++)B(x+(i-2.5)*.155,.52,2.91,.083,.69,.04,blend(wood,stone,(i%3)*.07));
+    B(27,.20,2.91,4.72,.048,.041,brass);
+    for(const x of [25.2,27,28.8]){
+      B(x,1.58,.16,1.06,2.63,.11,wood);
+      B(x,1.65,.232,.96,2.11,.025,blend(stone,white,.23));
+      for(const q of [-.45,.45])B(x+q,1.67,.255,.024,2.10,.03,brass);
+    }
     for(const x of [25.9,28.1])chair(x,2.02,-1,leather);
     for(const x of [4.5,9,13.5])B(x,.045,3.7,4.4,.028,5.6,blend(wood,p.plant,.42));
     bench(9,4.66,7,leather);table(9,3.32,4.2,1.08,stone);cabinets(15,.88,8);
+    for(let i=0;i<7;i++){
+      const x=6+i;
+      S(x,.594,4.57,.457,.12,.27,blend(leather,wood,i%2?.27:.17));
+      S(x,.846,4.89,.46,.25,.13,blend(leather,wood,.17));
+      B(x,.55,4.29,.81,.032,.049,blend(leather,stone,.34));
+    }
+    for(const x of [5.64,12.36])S(x,.7,4.58,.164,.133,.325,leather);
+    B(9,.924,3.32,3.9,.024,.96,blend(stone,white,.42));
+    B(9,.945,3.32,3.82,.016,.021,brass);
+    B(8.16,.963,3.32,.52,.036,.38,wood);
+    B(8.16,1.015,3.32,.49,.072,.35,white);
+    C(10.1,.943,3.31,10.1,1.26,3.31,.126,glass);
+    for(let i=0;i<7;i++){
+      const x=12.15+i*.93;
+      B(x,1.7,.19,.84,2.91,.067,blend(wood,dark,(i%3)*.1));
+      B(x,1.71,.23,.034,2.85,.043,brass);
+    }
     for(const x of [5,9,13]){C(x,2.76,3.7,x,3.6,3.7,.037,brass);S(x,2.65,3.7,.53,.18,.53,white);}
     table(45,3.6,5,1.4);chair(45,4.76,1,wood);
     meeting(45,12,10,5.5,1.9);bench(7.2,29,6,wood);table(7.2,27.7,3.4,1.05,stone);cabinets(43,37.4,9);
@@ -234,6 +320,14 @@ export function buildCampusFloor(r,a,f){
     }
     // The skylight is a separate elevated glazed skin, never a floor panel.
     const ridge=1.9,eave=.26;
+    for(const z of [11,13.85,16.65,19.5,22.35,25.15,28]){
+      const h=eave+(ridge-eave)*(1-Math.abs(z-19.5)/8.5);
+      C(17,h+.028,z,35,h+.028,z,z===19.5?.076:.041,dark);
+    }
+    for(const z of [10.89,28.11]){
+      B(26,.115,z,18.38,.20,.25,stone);
+      B(26,.229,z,18.42,.046,.27,brass);
+    }
     for(const x of [17,20,23,26,29,32,35]){
       C(x,eave,11,x,ridge,19.5,.065,dark);C(x,ridge,19.5,x,eave,28,.065,dark);
     }
@@ -241,7 +335,7 @@ export function buildCampusFloor(r,a,f){
       for(let x=17;x<35;x+=3){
         const A=[x,y+h0,z0],B0=[x+3,y+h0,z0],D0=[x,y+h1,z1],C0=[x+3,y+h1,z1];
         const q=(h1-h0)/(z1-z0),len=Math.hypot(1,q);
-        if(r.quad)r.quad(A,B0,C0,D0,glass,[0,1/len,-q/len],a);
+        if(r.quad)material(glass,()=>r.quad(A,B0,C0,D0,glass,[0,1/len,-q/len],a));
       }
     }
     for(const x of [3.5,9.2,14.1,37.7,42.6,48.2]){
@@ -263,19 +357,27 @@ export function buildCampusExterior(r,a){
   const limestone=blend(p.wall,[.78,.77,.70],.52), slab=blend(limestone,[.58,.59,.55],.36);
   const frame=[.22,.28,.29], window=blend(p.window,[.42,.57,.64],.56);
   const glint=blend(window,[.84,.9,.88],.39), recess=blend(window,[.22,.27,.29],.34);
-  const box=(x,y,z,w,h,d,c)=>r.box(a,x,y,z,w,h,d,c);
+  const box=(x,y,z,w,h,d,c)=>{
+    const fn=()=>r.box(a,x,y,z,w,h,d,c);
+    return r.material?r.material(c===limestone||c===slab?"stone":c===frame?"metal":c===recess||c===window||c===glint?"glass":"auto",fn):fn();
+  };
   const face=(horizontal,line,start,end,facing,y,doorways=[])=>{
     const pane=(along,h,w,ht,d,c,offset=0)=>{
       if(horizontal)box(along,h,line+offset*facing,w,ht,d,c);
       else box(line+offset*facing,h,along,d,ht,w,c);
     };
     pane((start+end)/2,y+3.64,end-start+.16,.27,.42,slab);
+    pane((start+end)/2,y+3.76,end-start+.18,.074,.47,limestone,.055);
+    pane((start+end)/2,y+3.481,end-start+.08,.036,.12,frame,.241);
     pane((start+end)/2,y+.125,end-start+.16,.25,.31,slab);
     const n=Math.ceil((end-start)/3.25),pitch=(end-start)/n;
     for(let i=0;i<=n;i++){
       const u=start+i*pitch;
       if(doorways.some(v=>Math.abs(v-u)<1.27))continue;
       pane(u,y+1.82,.32,3.64,.35,limestone);
+      pane(u,y+1.84,.13,3.18,.047,blend(limestone,slab,.4),.19);
+      pane(u,y+.24,.41,.28,.39,slab,.022);
+      pane(u,y+3.4,.40,.15,.36,slab,.018);
     }
     for(let i=0;i<n;i++){
       const lo=start+i*pitch+.16,hi=start+(i+1)*pitch-.16;
@@ -295,6 +397,11 @@ export function buildCampusExterior(r,a){
         pane(u-w*.22,y+2.1,.043,2.14,.041,frame,.135);
         if(w>1.25)pane(u+w*.24,y+2.1,.043,2.14,.041,frame,.135);
         pane(u,y+1.08,w,.067,.12,frame,.11);
+        pane(u,y+3.13,w,.062,.103,frame,.11);
+        for(const q of [-1,1])pane(u+q*(w*.5-.049),y+2.1,.062,2.09,.106,frame,.115);
+        pane(u,y+2.42,w-.1,.038,.065,frame,.132);
+        pane(u,y+1.253,w-.13,.135,.018,blend(window,frame,.34),.119);
+        pane(u,y+1.15,w+.025,.047,.173,limestone,.137);
       }
     }
     for(const v of doorways){
@@ -322,6 +429,17 @@ export function buildCampusExterior(r,a){
   // South entry canopy and recessed center panel mark the formal entrance from the car park.
   box(22,3.34,41.12,4.1,.23,2.5,slab);
   box(22,3.20,41.32,3.82,.075,2.16,frame);
+  box(22,3.48,41.02,3.77,.063,2.25,blend(window,glint,.37));
+  box(22,3.255,42.38,4.25,.125,.107,frame);
+  for(let i=0;i<7;i++){
+    const x=20.24+i*.586;
+    box(x,3.31,41.2,.048,.08,2.32,frame);
+    box(x,3.155,41.74,.21,.011,.042,[.96,.86,.65]);
+  }
+  for(const x of [20.2,23.8]){
+    box(x,1.61,41.69,.153,3.17,.153,frame);
+    box(x,.14,41.69,.38,.28,.42,slab);
+  }
   box(22,3.5,40.21,2.85,.16,.2,blend(frame,[.32,.53,.38],.47));
   return a;
 }

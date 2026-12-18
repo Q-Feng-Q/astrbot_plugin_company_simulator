@@ -1,6 +1,7 @@
 /* Local WebGL miniature office. Geometry and themes do not require a CDN. */
 import { ATRIUM, FLOOR_Y, LIFT, ROOM_PLAN, STAIRS, buildCampusFloor, campusWalkable, floorIndex, sceneCenter, scenePoint, seatFacing, seatMap, seatScene, seatWorld } from "./office-layout.js";
 import * as campus from "./office-layout.js";
+import * as details from "./cplus-details.js";
 import { ChairmanTour } from "./chairman-tour.js";
 (() => {
   "use strict";
@@ -13,6 +14,7 @@ import { ChairmanTour } from "./chairman-tour.js";
   function project(p,m,w,h){const [x,y,z]=p,cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];return cw>0?{x:(cx/cw+1)*w/2,y:(1-cy/cw)*h/2}:null;}
 
 
+  const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
@@ -114,8 +116,75 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     initGL() {
       const gl=this.gl;
-      const vertex="attribute vec3 aP;attribute vec3 aN;attribute vec3 aC;uniform mat4 uM;uniform vec3 uOffset;uniform float uYaw;varying vec3 vC;varying vec3 vN;varying vec3 vWorld;vec3 rotateY(vec3 v){float c=cos(uYaw),s=sin(uYaw);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}void main(){vWorld=rotateY(aP)+uOffset;vN=normalize(rotateY(aN));vC=aC;gl_Position=uM*vec4(vWorld,1.0);}";
-      const fragment="precision mediump float;varying vec3 vC;varying vec3 vN;varying vec3 vWorld;uniform vec3 uEye;uniform float uLight;uniform bool uAtriumMask;uniform bool uRoofGlass;uniform vec4 uAtrium;void main(){bool within=vWorld.x>uAtrium.x&&vWorld.x<uAtrium.y&&vWorld.z>uAtrium.z&&vWorld.z<uAtrium.w;if(uAtriumMask&&!within)discard;if(uRoofGlass&&within&&distance(vC,vec3(0.51,0.69,0.73))<0.006&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;vec3 n=normalize(vN);vec3 lightDir=normalize(vec3(-0.55,0.88,0.42));vec3 viewDir=normalize(uEye-vWorld);vec3 halfDir=normalize(lightDir+viewDir);float diffuse=max(dot(n,lightDir),0.0);float spec=pow(max(dot(n,halfDir),0.0),24.0);float rim=pow(1.0-max(dot(n,viewDir),0.0),2.0);float sky=n.y*0.5+0.5;vec3 fill=mix(vec3(0.48,0.46,0.43),vec3(0.59,0.63,0.69),sky);vec3 base=vC*(fill+0.42*diffuse*vec3(1.0,0.97,0.91));vec3 shine=vec3(1.0,0.96,0.87)*(spec*0.11+rim*0.022);gl_FragColor=vec4(clamp((base+shine)*uLight,0.0,1.0),1.0);}";
+      const vertex=`
+        attribute vec3 aP,aN;
+        attribute vec4 aC;
+        uniform mat4 uM;
+        uniform vec3 uOffset;
+        uniform float uYaw;
+        varying vec4 vC;
+        varying vec3 vN,vWorld;
+        vec3 rotateY(vec3 v){float c=cos(uYaw),s=sin(uYaw);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
+        void main(){vWorld=rotateY(aP)+uOffset;vN=rotateY(aN);vC=aC;gl_Position=uM*vec4(vWorld,1.0);}
+      `;
+      const fragment=`
+        precision mediump float;
+        varying vec4 vC;
+        varying vec3 vN,vWorld;
+        uniform vec3 uEye;
+        uniform float uLight;
+        uniform bool uAtriumMask,uRoofGlass;
+        uniform vec4 uAtrium;
+        void main(){
+          bool within=vWorld.x>uAtrium.x&&vWorld.x<uAtrium.y&&vWorld.z>uAtrium.z&&vWorld.z<uAtrium.w;
+          if(uAtriumMask&&!within)discard;
+          float material=vC.a;
+          if(material>7.5&&material<8.5){
+            if(vC.r<0.008)discard;
+            gl_FragColor=vec4(0.12,0.15,0.17,vC.r);return;
+          }
+          vec3 n=normalize(vN);
+          vec3 eye=uEye-vWorld;
+          vec3 viewDir=normalize(eye);
+          vec3 sun=vec3(-0.43,0.80,0.415);
+          float direct=clamp((dot(n,sun)+0.21)/1.21,0.0,1.0);
+          float sky=n.y*.5+.5;
+          float edge=1.0-max(dot(n,viewDir),0.0);
+          float spec=max(dot(n,normalize(sun+viewDir)),0.0);
+          vec3 albedo=vC.rgb;
+          float roofPane=float(uRoofGlass&&within&&
+            (distance(albedo,vec3(0.51,0.69,0.73))<0.006||material>4.5&&material<5.5));
+          if(roofPane>0.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;
+          float close=1.0-smoothstep(12.0,36.0,length(eye));
+          if(close>.005&&material<4.5){
+            vec3 p=vWorld;
+            // Low-frequency variations fade out at campus scale; no repeated tile textures.
+            float variation=sin(p.x*2.8+p.y*2.2+p.z*3.4)*sin(p.z*5.1-p.x*1.7);
+            if(material>.5&&material<1.5){
+              float grain=sin(p.z*32.0+p.y*22.0+1.4*sin(p.x*2.2+p.z*2.0));
+              albedo*=1.0+(variation*.024+grain*.054)*close;
+            }else if(material>1.5&&material<2.5){
+              float vein=1.0-smoothstep(0.0,.46,abs(sin(p.x*1.6+p.z*2.55+1.9*variation)));
+              albedo*=1.0+(variation*.034-vein*.040)*close;
+            }else if(material>3.5){
+              albedo*=1.0+sin((p.x+p.y)*24.0)*sin((p.z+p.y)*22.0)*.021*close;
+            }else albedo*=1.0+variation*.024*close;
+          }
+          vec3 indirect=mix(vec3(.49,.48,.46),vec3(.70,.73,.77),sky);
+          vec3 lit=albedo*(indirect+direct*vec3(.39,.36,.31));
+          if(material>4.5&&material<5.5||roofPane>.5){
+            float reflected=clamp(.15+.62*edge+.18*sky,.12,.78);
+            float horizon=smoothstep(-.6,.4,reflect(-viewDir,n).y);
+            vec3 reflection=mix(vec3(.22,.30,.31),vec3(.70,.81,.87),horizon);
+            lit=mix(lit,reflection,reflected)+pow(spec,32.0)*.085;
+          }else{
+            float gloss=material>5.5&&material<6.5?.15:material>3.5?.016:.043;
+            lit+=vec3(1.0,.96,.87)*pow(spec,17.0)*gloss;
+          }
+          if(material>8.5)lit=mix(lit,albedo,.40);
+          gl_FragColor=vec4(clamp(lit*uLight,0.0,1.0),1.0);
+        }
+      `;
       const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(message);}return s;};
       const shaders=[];
       try {
@@ -125,7 +194,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       } finally {shaders.forEach(s=>gl.deleteShader(s));}
       this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass")};
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
-      this.meshes=[];this.people.clear();this.staticMeshes=[];this.exteriorMesh=null;this.armMesh=null;this.signature="";
+      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+      this.meshes=[];this.people.clear();this.staticMeshes=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
     }
     upload(geometry, previous, dynamic=false) {
       const gl=this.gl,mesh=previous||{buffers:[gl.createBuffer(),gl.createBuffer(),gl.createBuffer()]};
@@ -133,9 +203,13 @@ import { ChairmanTour } from "./chairman-tour.js";
       for(const [i,key] of ["p","n","c"].entries()){gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffers[i]);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(geometry[key]),dynamic?gl.DYNAMIC_DRAW:gl.STATIC_DRAW);}
       mesh.count=geometry.p.length/3;return mesh;
     }
+    material(id,fn) {
+      const saved=this.materialId;this.materialId=MATERIAL[id]||0;
+      try{return fn();}finally{this.materialId=saved;}
+    }
     deleteMesh(mesh) {if(!mesh)return;mesh.buffers.forEach(b=>this.gl.deleteBuffer(b));this.meshes=this.meshes.filter(m=>m!==mesh);}
-        quad(a,b,c,d,col,normal,arr){for(const p of [a,b,c,a,c,d]){arr.p.push(...p);arr.n.push(...normal);arr.c.push(...col);}}
-    smoothQuad(a,b,c,d,col,arr){for(const v of [a,b,c,a,c,d]){arr.p.push(...v.p);arr.n.push(...v.n);arr.c.push(...col);}}
+        quad(a,b,c,d,col,normal,arr){for(const p of [a,b,c,a,c,d]){arr.p.push(...p);arr.n.push(...normal);arr.c.push(...col,this.materialId||0);}}
+    smoothQuad(a,b,c,d,col,arr){for(const v of [a,b,c,a,c,d]){arr.p.push(...v.p);arr.n.push(...v.n);arr.c.push(...col,this.materialId||0);}}
     box(arr,x,y,z,w,h,d,col){const x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2,q=(a,b,c,e,n)=>this.quad(a,b,c,e,col,n,arr);q([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]);q([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]);q([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]);q([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]);q([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]);q([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]);}
     sphere(arr,x,y,z,rx,ry,rz,col,seg=9,rings=6){for(let j=0;j<rings;j++)for(let i=0;i<seg;i++){const at=(u,v)=>{const t=v*Math.PI,a=u*Math.PI*2,n=[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)];return{p:[x+n[0]*rx,y+n[1]*ry,z+n[2]*rz],n};};this.smoothQuad(at(i/seg,j/rings),at((i+1)/seg,j/rings),at((i+1)/seg,(j+1)/rings),at(i/seg,(j+1)/rings),col,arr);}}
     cylinder(arr,a,b,r,col,seg=8){const axis=norm(sub(b,a)),ref=Math.abs(axis[1])>.92?[1,0,0]:[0,1,0],u=norm(cross(axis,ref)),v=norm(cross(axis,u));for(let i=0;i<seg;i++){const at=t=>add(a,add(mul(u,Math.cos(t)*r),mul(v,Math.sin(t)*r))),p=at(i*2*Math.PI/seg),q=at((i+1)*2*Math.PI/seg),n=norm(add(norm(sub(p,a)),norm(sub(q,a))));this.quad(p,q,add(q,sub(b,a)),add(p,sub(b,a)),col,n,arr);this.quad(a,q,p,a,col,mul(axis,-1),arr);this.quad(b,add(p,sub(b,a)),add(q,sub(b,a)),b,col,axis,arr);}}
@@ -154,12 +228,19 @@ import { ChairmanTour } from "./chairman-tour.js";
       if(this.followId==="chairman"&&follow){const flight=this.stairFloor(follow);if(flight!==null)return flight;}
       return follow?floorIndex(follow[1]):this.focusScene==="overview"?0:floorIndex((sceneTargets[this.focusScene]||sceneTargets.overview)[1]);
     }
-    shadow(a,x,z,rx,rz,base=0) {
-      const p=this.palette;this.sphere(a,x,base+.031,z,rx,.007,rz,mix(p.floor,p.edge,.12),16,3);
-      this.sphere(a,x,base+.04,z,rx*.73,.008,rz*.7,mix(p.floor,p.edge,.18),16,3);
+    shadow(a,x,z,rx,rz,base=0,opacity=.24) {
+      // A radial alpha fan, not an opaque painted patch or a shadow-map pass.
+      this.material("shadow",()=>{
+        for(let i=0;i<12;i++){
+          const angle=i*Math.PI/6,next=(i+1)*Math.PI/6;
+          for(const [vx,vz,alpha] of [[x,z,opacity],[x+Math.cos(angle)*rx,z+Math.sin(angle)*rz,0],[x+Math.cos(next)*rx,z+Math.sin(next)*rz,0]]){
+            a.p.push(vx,base,vz);a.n.push(0,1,0);a.c.push(alpha,0,0,MATERIAL.shadow);
+          }
+        }
+      });
     }
     plant(a,x,z,scale=1) {
-      const p=this.palette;this.shadow(a,x,z,.31*scale,.26*scale);
+      const p=this.palette;this.shadow(a,x,z,.34*scale,.30*scale,.055);
       this.cylinder(a,[x,.05,z],[x,.39*scale,z],.19*scale,p.surface,12);
       this.cylinder(a,[x,.38*scale,z],[x,.91*scale,z],.035*scale,p.edge,8);
       for(let i=0;i<6;i++){const t=i*2.4,y=(.65+i*.07)*scale;this.sphere(a,x+Math.cos(t)*.18*scale,y,z+Math.sin(t)*.17*scale,.2*scale,.11*scale,.16*scale,mix(p.plant,p.surface,(i%3)*.08),10,6);}
@@ -167,20 +248,41 @@ import { ChairmanTour } from "./chairman-tour.js";
     room(floor) {
       const a=empty(),p=this.palette,dark=mix(p.edge,[0,0,0],.45),wood=mix(p.desk,p.surface,.25);
       buildCampusFloor(this,a,floor);
+      details.buildDetails?.(this,a,floor);
       for(const seat of Object.keys(this.state.layout)){
         if(seatMap(seat).floor!==floor)continue;
         const [x,y,z]=this.seatPosition(seat);
-        this.shadow(a,x,z+.45*seatFacing(seat),.84,.9,y);
+        this.shadow(a,x+.18,z+.42*seatFacing(seat)-.1,1.12,1.12,y+.051,.27);
         const start=a.p.length;
-        this.box(a,x,1.01,z,1.48,.14,.87,wood);this.box(a,x,.91,z,1.43,.08,.79,p.edge);
+        this.material("wood",()=>this.box(a,x,1.01,z,1.48,.14,.87,wood));this.box(a,x,.91,z,1.43,.08,.79,p.edge);
         for(const dx of [-.61,.61])for(const dz of [-.29,.29])this.box(a,x+dx,.47,z+dz,.075,.86,.075,dark);
         const owner=this.state.employees.find(e=>e.seat_id===seat),on=owner&&!['off','break','away'].includes(owner.status)&&this.state.lights_on;
-        this.box(a,x,1.49,z-.18,.71,.55,.095,dark);this.box(a,x,1.5,z-.126,.62,.45,.02,on?p.window:mix(dark,p.window,.12));
+        this.box(a,x,1.49,z-.18,.71,.55,.095,dark);this.material(on?"screen":"glass",()=>this.box(a,x,1.5,z-.126,.62,.45,.02,on?mix(dark,p.window,.54):mix(dark,p.window,.12)));
         if(on){this.box(a,x-.13,1.58,z-.11,.23,.018,.01,p.surface);this.box(a,x-.06,1.5,z-.11,.37,.014,.01,mix(p.window,p.surface,.65));this.box(a,x-.1,1.43,z-.11,.3,.014,.01,mix(p.window,p.surface,.38));}
         this.box(a,x,1.16,z-.17,.09,.2,.1,dark);this.box(a,x,1.09,z-.11,.33,.03,.23,dark);
         this.box(a,x-.05,1.1,z+.24,.48,.04,.18,p.surface);for(let k=0;k<5;k++)this.box(a,x-.22+k*.08,1.126,z+.24,.045,.007,.11,mix(p.edge,p.surface,.4));
         this.sphere(a,x+.35,1.11,z+.23,.07,.04,.09,p.surface,8,5);
-        const cz=z+.85;this.box(a,x,.59,cz,.57,.15,.53,p.plant);this.box(a,x,.78,cz+.24,.59,.42,.12,mix(p.plant,p.edge,.15));
+        const cz=z+.85;
+        this.material("fabric",()=>{
+          this.box(a,x,.59,cz,.56,.12,.50,mix(p.plant,dark,.19));
+          this.box(a,x,.79,cz+.24,.50,.42,.085,mix(p.plant,dark,.13));
+          for(const edge of [-1,1])this.box(a,x+edge*.242,.79,cz+.292,.025,.36,.014,mix(p.plant,p.surface,.12));
+        });
+        for(const edge of [-1,1]){
+          const arm=x+.31*edge;
+          this.box(a,arm,.68,cz,.044,.16,.045,dark);
+          this.box(a,arm,.78,cz,.06,.047,.31,dark);
+        }
+        const index=Number(seat.split("-").pop())||0;
+        if(index%4===1){
+          this.box(a,x-.55,1.097,z+.14,.22,.021,.27,p.surface);
+          this.box(a,x-.56,1.111,z+.14,.10,.005,.006,p.edge);
+        }else if(index%4===2){
+          this.material("metal",()=>this.cylinder(a,[x-.58,1.08,z-.25],[x-.58,1.32,z-.25],.042,mix(p.accent,dark,.28),10));
+        }else if(index%4===3){
+          this.box(a,x-.51,1.098,z+.06,.22,.033,.15,dark);
+          this.box(a,x-.51,1.116,z+.06,.19,.004,.122,mix(dark,p.window,.18));
+        }
         this.cylinder(a,[x,.12,cz],[x,.5,cz],.055,dark);for(let k=0;k<5;k++){const t=k*Math.PI*2/5;this.cylinder(a,[x,.13,cz],[x+Math.cos(t)*.29,.09,cz+Math.sin(t)*.29],.03,dark,7);}
         this.box(a,x+.66,1.1,z-.22,.17,.04,.17,dark);this.cylinder(a,[x+.66,1.12,z-.22],[x+.66,1.39,z-.22],.02,dark,7);
         this.sphere(a,x+.66,1.42,z-.22,.12,.065,.12,on?p.lamp:p.edge);
@@ -576,8 +678,8 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     rebuild() {
       const appearance=JSON.stringify([this.palette,this.theme.style,this.state.lights_on]);
-      if(campus.buildCampusExterior&&(!this.exteriorMesh||this.exteriorSignature!==appearance)){
-        const exterior=empty();campus.buildCampusExterior(this,exterior);
+      if((campus.buildCampusExterior||details.buildExteriorDetails)&&(!this.exteriorMesh||this.exteriorSignature!==appearance)){
+        const exterior=empty();campus.buildCampusExterior?.(this,exterior);details.buildExteriorDetails?.(this,exterior);
         this.exteriorMesh=this.upload(exterior,this.exteriorMesh);
         this.exteriorSignature=appearance;
       }
@@ -626,7 +728,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       return multiply(perspective(42*Math.PI/180,aspect,.1,320),lookAt(eye,this.target,[0,1,0]));
     }
     resize() {
-      const rect=this.root.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.5);this.width=rect.width;this.height=rect.height;
+      const rect=this.root.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.75,Math.sqrt(1800000/Math.max(1,rect.width*rect.height)));this.width=rect.width;this.height=rect.height;
       const w=Math.max(1,Math.round(rect.width*d)),h=Math.max(1,Math.round(rect.height*d));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
     }
     project(pos){return this.mvp&&project(pos,this.mvp,this.width,this.height);}
@@ -645,14 +747,14 @@ import { ChairmanTour } from "./chairman-tour.js";
       });
     }
     drawMesh(mesh,offset=[0,0,0],yaw=0) {
-      const gl=this.gl;if(!mesh?.count)return;for(const [i,key] of ["p","n","c"].entries()){gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffers[i]);gl.vertexAttribPointer(this.loc[key],3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(this.loc[key]);}gl.uniform3fv(this.loc.offset,offset);gl.uniform1f(this.loc.yaw,yaw);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
+      const gl=this.gl;if(!mesh?.count)return;for(const [i,key] of ["p","n","c"].entries()){gl.bindBuffer(gl.ARRAY_BUFFER,mesh.buffers[i]);gl.vertexAttribPointer(this.loc[key],key==="c"?4:3,gl.FLOAT,false,0,0);gl.enableVertexAttribArray(this.loc[key]);}gl.uniform3fv(this.loc.offset,offset);gl.uniform1f(this.loc.yaw,yaw);gl.drawArrays(gl.TRIANGLES,0,mesh.count);
     }
     render(now) {
       this.resize();const gl=this.gl,p=this.palette||{floor:[.9,.86,.8]};let action=this.action,actionProgress=0;
       if(action){actionProgress=(now-action.started)/action.duration;if(actionProgress>=1){this.action=null;action=null;actionProgress=0;}}
-      const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[1,1,1],.42);
+      const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
-      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.55);
+      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);
       const r=this.radius,eye=[this.target[0]+r*Math.sin(this.theta)*Math.cos(this.phi),this.target[1]+r*Math.sin(this.phi),this.target[2]+r*Math.cos(this.theta)*Math.cos(this.phi)];
       gl.uniform3fv(this.loc.eye,eye);const visibleFloor=this.activeFloor();
       const wholeCampus=this.focusScene==="overview"&&!this.followId;
@@ -676,7 +778,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.drawMesh(this.staticMeshes?.[visibleFloor]);
       }
       gl.uniform1i(this.loc.roofGlass,0);
-      const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),t=this.motion?now/1000:0;this.hits=[];
+      const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),contacts=empty(),t=this.motion?now/1000:0;this.hits=[];
       this.actorList().forEach((e,i)=>{
         if(["off","away"].includes(e.status))return;const actionIndex=action?.ids.indexOf(e.id)??-1;let dest=this.destination(e,i);if(actionIndex>=0&&action.positions[e.id])dest=action.positions[e.id];const prev=this.positions[e.id]||(e.id==="chairman"?this.chairmanWalkPosition:null)||dest;
         const isChairman=e.id==="chairman";
@@ -717,6 +819,8 @@ import { ChairmanTour } from "./chairman-tour.js";
           (actionIndex>=0&&action?.key==="celebrate"?Math.abs(Math.sin(t*7+i))*.07:0);
         const yaw=gait.yaw, body=[x,floorY+bob,z];
         this.drawMesh(this.people.get(e.id)?.mesh,body,yaw);
+        if(Math.abs(floorY-FLOOR_Y[visibleFloor])<.10)
+          this.shadow(contacts,x+.065,z-.045,.38,.30,floorY+.054,.34);
         for(const side of [-1,1]){
           const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
           const hip=[side*.09,.825,.005], knee=[side*.097,.454,step*.46-.053-lift*.35], ankle=[side*.103,.081+lift,step];
@@ -771,6 +875,10 @@ import { ChairmanTour } from "./chairman-tour.js";
           const pulse=t*5+i*2.4,size=.035+Math.max(0,Math.sin(pulse))*.035;
           this.sphere(arms,pos[0]+Math.sin(pulse)*.24,pos[1]+1.86+Math.cos(pulse*1.3)*.12,pos[2],size,size,size,this.palette.lamp,7,4);
         }
+      }
+      if(contacts.p.length){
+        this.contactMesh=this.upload(contacts,this.contactMesh,true);
+        gl.depthMask(false);this.drawMesh(this.contactMesh);gl.depthMask(true);
       }
       this.armMesh=this.upload(arms,this.armMesh,true);this.drawMesh(this.armMesh);
       for(const [key,el] of this.labels){let pos;
