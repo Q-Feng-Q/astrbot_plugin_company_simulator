@@ -1,5 +1,5 @@
 /* A local inspection tour. Presets and progress never make Bridge requests. */
-import { scenePoint } from "./office-layout.js";
+import { ROOM_PLAN, scenePoint } from "./office-layout.js";
 
 export const CHAIRMAN_TOURS = {
   campus: ["outdoor-parking", "f1-security", "f1-reception", "f2-open", "f2-team-d", "f2-manager-a", "f2-manager-b", "f3-chairman", "roof-garden"],
@@ -9,8 +9,14 @@ const length = (a, b) => Math.hypot(...a.map((value, index) => value - b[index])
 
 export class ChairmanTour {
   constructor(preset, from, plan) {
-    this.stops = CHAIRMAN_TOURS[preset];
-    if (!this.stops) throw new RangeError("Unknown tour");
+    if(Array.isArray(preset)){
+      if(preset.length<2||preset.length>8||!Array.from(preset).every(id=>typeof id==="string"&&Object.hasOwn(ROOM_PLAN,id)))
+        throw new RangeError("Invalid custom tour");
+      this.stops=preset.slice();
+    }else{
+      if(typeof preset!=="string"||!Object.hasOwn(CHAIRMAN_TOURS,preset))throw new RangeError("Unknown tour");
+      this.stops=CHAIRMAN_TOURS[preset];
+    }
     this.legs = this.stops.map(id => {
       const to = scenePoint(id);
       const path = plan(from, to);

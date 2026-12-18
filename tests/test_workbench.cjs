@@ -1,0 +1,61 @@
+const assert = require("node:assert/strict");
+const { chromium } = require("playwright");
+const { spawn } = require("node:child_process");
+const path = require("node:path");
+const { once } = require("node:events");
+(async () => {
+  const server=spawn("python",[path.join(__dirname,"serve_office.py")],{stdio:["ignore","pipe","inherit"]});
+  let browser;
+  try {
+    const url=(await once(server.stdout,"data"))[0].toString().trim();
+    browser=await chromium.launch({executablePath:process.env.CHROMIUM || undefined,headless:true,args:["--no-sandbox","--enable-webgl","--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
+    const page=await browser.newPage({viewport:{width:1550,height:1080}});
+    const errors=[];page.on("pageerror",e=>errors.push(e.message));
+    await page.addInitScript(()=>{
+      const get=HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext=function(kind,...args){return kind==="webgl"?null:get.call(this,kind,...args);};
+      window.workbenchJobs=[
+        {id:"newer",kind:"task",title:"预算复核",employee_id:"employee-1",status:"review",created_at:"2026-12-16",output:"预算成果"},
+        {id:"active",kind:"task",title:"开放区域说明",employee_id:"employee-2",status:"queued",created_at:"2026-12-15",history:[{output:"初稿",feedback:"再细化"}]},
+        {id:"old",kind:"task",title:"年度归档",employee_id:"employee-3",status:"done",created_at:"2026-12-14"},
+      ];
+      window.AstrBotPluginView={ready:async()=>{},apiGet:async path=>{
+        const p=await (await fetch("/__bridge/"+path)).json();
+        p.state.tasks=window.workbenchJobs;
+        return p;
+      },apiPost:async()=>{throw Error("unexpected workbench write");}};
+    });
+    await page.goto(url);
+    await page.locator("#nav-workbench").click();
+    const rows=page.locator("#jobList [data-job]");
+    assert.deepEqual(await rows.evaluateAll(nodes=>nodes.map(n=>n.dataset.job)),["newer","active","old"]);
+    const filter=page.locator("#jobFilter"), search=page.locator("#jobSearch");
+    assert.deepEqual(await filter.locator("option").allTextContents(),["全部（3）","待处理（1）","排队／进行中（1）","已结束（1）"]);
+    await filter.selectOption("actionable");
+    assert.equal(await rows.count(),1);
+    await rows.first().click();
+    assert.ok(await page.getByRole("button",{name:"验收通过"}).isVisible());
+    await page.keyboard.press("Escape");
+    await filter.selectOption("active");
+    await search.fill("不存在");
+    assert.match(await page.locator("#jobList").textContent(),/没有符合/);
+    await search.fill("开放");
+    assert.equal(await rows.count(),1);
+    await rows.first().click();
+    const handover=page.locator('#jobActions select');
+    await handover.selectOption("employee-3");
+    await page.locator("#jobDetails summary").click();
+    await handover.focus();
+    await page.evaluate(()=>window.workbenchJobs[1].reason="等待工作时段");
+    await page.waitForFunction(()=>document.querySelector("#jobDetails").textContent.includes("等待工作时段"),null,{timeout:12000});
+    assert.equal(await handover.inputValue(),"employee-3");
+    assert.ok(await handover.evaluate(el=>el===document.activeElement));
+    assert.ok(await page.locator("#jobDetails details").evaluate(el=>el.open));
+    await page.keyboard.press("Escape");
+    await search.fill("");
+    await filter.selectOption("finished");
+    assert.equal(await rows.first().getAttribute("data-job"),"old");
+    assert.deepEqual(errors,[]);
+    console.log("Workbench: search, queues, counts, detail actions and polling-safe draft/focus passed.");
+  } finally { if(browser)await browser.close(); server.kill(); }
+})().catch(err=>{console.error(err);process.exitCode=1;});

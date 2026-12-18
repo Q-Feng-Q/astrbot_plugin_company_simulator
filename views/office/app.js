@@ -1,3 +1,4 @@
+import { createCustomTour } from "./custom-tour.js";
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -83,7 +84,7 @@
   };
   const sceneCanonicalIds = Object.fromEntries(fallbackScenes.map(({id})=>[sceneViewIds[id],id]));
   const defaultPalette = {page_bg:"#f4f3ef",surface:"#fffdfa",ink:"#343735",muted:"#72776f",accent:"#df916b",accent_soft:"#f9e9dd",wall:"#fffaf0",floor:"#e7d8bd",floor_line:"#dac7a4",desk:"#b47b56",desk_edge:"#81543c",plant:"#669578",lamp:"#f5ca68",window:"#c9e5df",shadow:"#5c49302a"};
-  let state, themes = [], providers = [], bots = [], bridge, renderer3d, polling = false, busy = false, editing = false, dragging = false, activeTab = "overview";
+  let state, themes = [], providers = [], bots = [], bridge, renderer3d, polling = null, busy = false, editing = false, dragging = false, activeTab = "overview";
   let selectedJob = "", lastActivity = "", employeeSignature = "", jobSignature = "", policyDirty = false, focusedScene = "overview";
   let toastTimer, eventTimer, actionTimer, hidden = document.hidden;
   let chairmanDriving = false, flatOffice=TEAM_ROOMS[0];
@@ -178,24 +179,40 @@
     render();
     if (renderer3d) renderer3d.update(state,themes.find(t=>t.id===state.theme_id));
   }
-  async function refresh() {
-    if (!bridge || busy || polling || dragging) return;
-    polling = true;
-    try { receive(await bridge.apiGet("state")); }
-    catch (_) { $("saveStatus").textContent = "连接暂时中断，正在等待恢复…"; }
-    finally { polling = false; }
+  async function readState() {
+    let timer;
+    try {
+      return await Promise.race([
+        bridge.apiGet("state"),
+        new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("办公室状态同步超时")),8000);})
+      ]);
+    } finally { clearTimeout(timer); }
+  }
+  function refresh() {
+    if (!bridge || busy || polling || dragging) return polling;
+    polling = readState().then(receive).catch(() => {
+      if (!busy) $("saveStatus").textContent = "连接暂时中断，正在等待恢复…";
+    }).finally(() => { polling = null; });
+    return polling;
   }
   async function act(action, data = {}) {
     if (!bridge || !state) { toast("办公室还未连接", true); return false; }
-    if (busy || polling) { toast("正在同步，请稍后操作"); return false; }
+    if (busy) { toast("上一项操作正在保存，请稍候"); return false; }
+    const revision=state.revision;
     busy = true; document.body.classList.add("is-saving");
     $("saveStatus").textContent = "正在保存…";
     try {
-      receive(await bridge.apiPost("action", {action, data, request_id:uid(), revision:state.revision}));
+      // Do not discard clicks during a passive poll, or rebase stale full edits.
+      if (polling) await polling;
+      if (state.revision!==revision) {
+        toast("其他操作刚更新了办公室，请核对后再试",true);
+        return false;
+      }
+      receive(await bridge.apiPost("action", {action, data, request_id:uid(), revision}));
       return true;
     } catch (error) {
       toast(error.message || String(error), true);
-      try { receive(await bridge.apiGet("state")); } catch (_) { $("saveStatus").textContent = "连接中断，操作结果未确认；请恢复连接后查看"; }
+      try { receive(await readState()); } catch (_) { $("saveStatus").textContent = "连接中断，操作结果未确认；请恢复连接后查看"; }
       return false;
     } finally { busy = false; document.body.classList.remove("is-saving"); }
   }
@@ -533,25 +550,84 @@
     }
     if (focus) $("nav-" + name)?.focus();
   }
-  function renderEmployees() {
-    const signature = JSON.stringify(state.employees);
-    if (signature !== employeeSignature) {
-      employeeSignature = signature;
-      $("employeeList").innerHTML = state.employees.length ? state.employees.map(p => '<button class="employee-card" data-employee="' + esc(p.id) + '"><span class="employee-avatar-mini" style="--mini-color:' + esc(p.color) + '">' + esc(p.name.slice(0,1)) + '</span><span class="employee-copy"><b>' + esc(p.name) + '</b><small>' + esc(p.title) + ' · ' + esc(seatLabel(p.seat_id)) + '</small><small>' + (p.bot_id ? '机器人已绑定' : '未绑定机器人') + ' · ' + (p.provider_id ? '已配置模型' : '待绑定模型') + '</small></span><span class="employee-state ' + p.status + '"><i></i>' + esc(labels[p.status] || p.status) + '</span></button>').join("") : '<p class="empty-note">添加一位同事，开始组建团队。</p>';
-      $("employeeList").querySelectorAll("button").forEach(button => button.onclick = () => openEmployee(state.employees.find(p => p.id === button.dataset.employee)));
+  const finderStatuses=["idle","thinking","meeting","break","patrol","away","off"];
+  function renderEmployeeFinder() {
+    if(!state) return;
+    const field=$("employeeQuery"), room=$("employeeRoomFilter"), status=$("employeeStatusFilter");
+    function refreshChoices(select,html) {
+      if(select.innerHTML!==html){
+        const value=select.value;
+        select.innerHTML=html;
+        select.value=[...select.options].some(option=>option.value===value)?value:"";
+      }
     }
+    refreshChoices(room,'<option value="">所有办公室</option>'+TEAM_ROOMS.map(id=>'<option value="'+esc(id)+'">'+esc(sceneInfo(id).label)+'</option>').join(""));
+    refreshChoices(status,'<option value="">全部状态</option>'+[...new Set([...finderStatuses,...state.employees.map(p=>p.status).filter(Boolean)])].map(id=>'<option value="'+esc(id)+'">'+esc(labels[id]||id)+'</option>').join(""));
+    const terms=field.value.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const matches=state.employees.filter(p=>{
+      const searchable=[p.name,p.title,p.department].join(" ").normalize("NFKC").toLowerCase();
+      return terms.every(term=>searchable.includes(term))&&(!room.value||seatRoom(p.seat_id)===room.value)&&(!status.value||p.status===status.value);
+    });
+    const count="显示 "+matches.length+" / "+state.employees.length+" 位同事";
+    if($("employeeResultsCount").textContent!==count)$("employeeResultsCount").textContent=count;
+    const signature=JSON.stringify([matches.map(p=>[p.id,p.name,p.title,p.department,p.seat_id,p.status,p.color,p.bot_id,p.provider_id,seatLabel(p.seat_id)]),state.employees.length>0]);
+    if(signature===employeeSignature)return;
+    employeeSignature=signature;
+    const list=$("employeeList"), focused=document.activeElement;
+    const restore=list.contains(focused)?[focused.dataset.employee||focused.dataset.locateEmployee,focused.hasAttribute("data-locate-employee")]:null;
+    list.innerHTML=matches.length?matches.map(p=>{
+      const canFollow=!["off","away"].includes(p.status), id=esc(p.id);
+      const stateClass=finderStatuses.includes(p.status)?p.status:"idle";
+      return '<div class="employee-result"><button type="button" class="employee-card" data-employee="'+id+'"><span class="employee-avatar-mini" style="--mini-color:'+(/^#[0-9a-f]{6}$/i.test(p.color)?p.color:"#684d46")+'">'+esc(p.name.slice(0,1))+'</span><span class="employee-copy"><b>'+esc(p.name)+'</b><small>'+esc(p.title)+(p.department?' · '+esc(p.department):"")+'</small><small>'+esc(seatLabel(p.seat_id))+'</small><small>'+(p.bot_id?"机器人已绑定":"未绑定机器人")+' · '+(p.provider_id?"已配置模型":"待绑定模型")+'</small></span><span class="employee-state '+stateClass+'"><i></i>'+esc(labels[p.status]||p.status)+'</span></button><button type="button" class="btn-soft employee-locate" data-locate-employee="'+id+'" aria-label="'+esc("定位 "+p.name+" 的工位或跟随镜头")+'">'+(canFollow?"定位 / 跟随":"查看工位")+'</button></div>';
+    }).join(""):'<p class="empty-note">'+(state.employees.length?"没有符合筛选条件的同事。":"还没有同事，点击「添加同事」开始组建团队。")+'</p>';
+    if(restore){
+      const [id,locate]=restore, key=locate?"locateEmployee":"employee";
+      [...list.querySelectorAll("button")].find(button=>button.dataset[key]===id)?.focus({preventScroll:true});
+    }
+  }
+  function locateEmployee(person) {
+    setTab("overview");
+    focusBuildingScene(seatRoom(person.seat_id));
+    const walkingVisible=renderer3d&&!renderer3d.lost&&!["off","away"].includes(person.status);
+    if(walkingVisible){
+      $("followEmployee").value=person.id;
+      renderer3d.setFollow(person.id);
+    }
+    const location=seatLabel(person.seat_id);
+    $("followSceneLabel").textContent=(walkingVisible?"跟随 "+person.name+" · ":person.name+"的工位 · ")+location;
+    $("officeScene").scrollIntoView({block:"center"});
+    if(!walkingVisible){
+      const desk=[...$("deskLayer").querySelectorAll("[data-seat]")].find(node=>node.dataset.seat===person.seat_id);
+      $("deskLayer").querySelector(".desk-located")?.classList.remove("desk-located");
+      desk?.classList.add("desk-located");
+      if(!renderer3d) desk?.focus({preventScroll:true});
+      showSceneEvent(person.name+"的工位 · "+location,7000);
+    }
+  }
+  function renderEmployees() {
+    renderEmployeeFinder();
     for (const [i, key] of ["taskOwner","rolePro","roleCon","roleJudge"].entries()) {
-      const select = $(key), selected = select.value || state.employees[Math.max(0,i-1)]?.id;
-      select.innerHTML = options(selected);
+      const select=$(key), previous=select.value;
+      const selected=select.dataset.choicesReady?previous:state.employees[Math.max(0,i-1)]?.id;
+      const list='<option value="">请选择员工</option>'+options("");
+      if(select.innerHTML!==list){
+        select.innerHTML=list;
+        select.value=state.employees.some(person=>person.id===selected)?selected:"";
+      }
+      select.dataset.choicesReady="true";
     }
     const follow = $("followEmployee"), currentFollow = follow.value;
     const followId = currentFollow === "chairman" || state.employees.some(person => person.id === currentFollow) ? currentFollow : "";
-    follow.innerHTML = '<option value="">自由全景</option>' + followOptions(followId); follow.value = followId;
+    const followList='<option value="">自由全景</option>'+followOptions("");
+    if(follow.innerHTML!==followList)follow.innerHTML=followList;
+    if(follow.value!==followId)follow.value=followId;
     if (followId === "chairman") { $("stopPatrol").hidden = true; }
     const followed = state.employees.find(person => person.id === followId);
     $("stopPatrol").hidden = followId === "chairman" || !Array.isArray(followed?.scene_route) || !followed.scene_route.length;
     const target = $("bossTarget"), targetId = target.value === "chairman" || state.employees.some(p => p.id === target.value) ? target.value : "";
-    target.innerHTML = '<option value="">公司装修指令</option>' + (chairmanData() ? '<option value="chairman"'+(targetId==="chairman"?" selected":"")+'>♛ 虚拟董事长 · 董事长</option>' : "") + options(targetId); target.value = targetId;
+    const targetList='<option value="">公司装修指令</option>'+(chairmanData()?'<option value="chairman">♛ 虚拟董事长 · 董事长</option>':"")+options("");
+    if(target.innerHTML!==targetList)target.innerHTML=targetList;
+    if(target.value!==targetId)target.value=targetId;
   }
   function renderActivities() {
     $("activityList").innerHTML = state.activities.slice(0,30).map(a => '<div class="activity-item"><span class="activity-icon">' + ({boss:"♛",model:"◈",life:"☕"}[a.kind] || "✦") + '</span><span class="activity-text">' + esc(a.text) + '</span><time class="activity-time">' + time(a.time) + '</time></div>').join("") || '<p class="empty-note">办公室已准备好，等你安排第一件事。</p>';
@@ -566,14 +642,35 @@
     }
   }
   function allJobs() { return [...state.tasks,...state.meetings].sort((a,b) => b.created_at.localeCompare(a.created_at)); }
+  const jobGroups = {
+    all:()=>true,
+    actionable:j=>["review","plan_review","failed","blocked","interrupted"].includes(j.status),
+    active:j=>["queued","running"].includes(j.status),
+    finished:j=>["done","cancelled"].includes(j.status)
+  };
+  const jobKind = j => ({meeting:"辩论",plan:"主管计划",task:j.parent_id?"子任务":"任务"}[j.kind] || "工作");
+  const jobOwner = j => state.employees.find(p=>p.id===j.employee_id)?.name || "历史员工";
+  const jobNote = j => j.reason || (j.kind==="meeting" ? "已完成 " + (j.transcript||[]).length + " 次发言" : jobOwner(j));
+  let jobDetailsSignature = "";
   function renderJobs() {
-    const jobs = allJobs(), signature = JSON.stringify(jobs);
-    if (signature !== jobSignature) {
-      jobSignature = signature;
-      $("jobList").innerHTML = jobs.map(j => '<button class="job-card" data-job="' + esc(j.id) + '"><span class="job-kind">' + ({meeting:"辩论",plan:"主管计划",task:j.parent_id?"子任务":"任务"}[j.kind]) + '</span><b>' + esc(j.title) + '</b><span class="job-status">' + esc(labels[j.status]) + '</span><small>' + esc(j.reason || (j.kind === "meeting" ? "已完成 " + j.transcript.length + " 次发言" : state.employees.find(p => p.id===j.employee_id)?.name || "历史员工")) + '</small></button>').join("") || '<p class="empty-note">队列很清闲。没有任务时，不会自动调用模型。</p>';
-      $("jobList").querySelectorAll("button").forEach(button => button.onclick = () => { selectedJob = button.dataset.job; renderJob(); $("jobDialog").showModal(); });
-      if ($("jobDialog").open) renderJob();
+    const jobs=allJobs(), group=$("jobFilter").value, query=$("jobSearch").value.trim().toLocaleLowerCase();
+    const matches=jobs.filter(j=>!query||[j.title,jobOwner(j),jobKind(j),labels[j.status],j.reason].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
+    for(const option of $("jobFilter").options){
+      const label=option.dataset.label+"（"+matches.filter(jobGroups[option.value]).length+"）";
+      if(option.textContent!==label)option.textContent=label;
     }
+    const visible=matches.filter(jobGroups[group]);
+    const summary=`显示 ${visible.length} / ${jobs.length} 项`;
+    if($("jobResults").textContent!==summary)$("jobResults").textContent=summary;
+    const signature=JSON.stringify([visible.map(j=>[j.id,j.title,j.status,jobKind(j),jobNote(j)]),jobs.length>0]);
+    if(signature!==jobSignature){
+      jobSignature=signature;
+      const list=$("jobList"), focused=document.activeElement?.dataset.job;
+      list.innerHTML=visible.map(j=>'<button type="button" class="job-card" data-job="'+esc(j.id)+'"><span class="job-kind">'+esc(jobKind(j))+'</span><b>'+esc(j.title)+'</b><span class="job-status">'+esc(labels[j.status]||j.status)+'</span><small>'+esc(jobNote(j))+'</small></button>').join("") ||
+        '<p class="empty-note">'+(jobs.length?"没有符合条件的工作。试试更换筛选条件。":"队列很清闲。没有任务时，不会自动调用模型。")+'</p>';
+      if(focused)(Array.from(list.querySelectorAll("[data-job]")).find(button=>button.dataset.job===focused)||$("jobSearch")).focus({preventScroll:true});
+    }
+    if($("jobDialog").open)renderJob();
   }
   function jobButton(label, op) {
     const button = document.createElement("button"); button.className = "btn-soft"; button.textContent = label;
@@ -588,6 +685,15 @@
   function renderJob() {
     const job = allJobs().find(j => j.id === selectedJob);
     if (!job) { $("jobDialog").close(); return; }
+    const visibleHistory=Array.from($("jobDetails").querySelectorAll("details"),el=>el.open);
+    const oldAssignee=$("jobActions").querySelector("select");
+    const oldAssigneeValue=oldAssignee?.value;
+    const oldAction=document.activeElement;
+    const oldActionLabel=oldAction===oldAssignee?"select":$("jobActions").contains(oldAction)?oldAction.textContent:"";
+    const sameJob=jobDetailsSignature.startsWith(job.id+"|");
+    const signature=job.id+"|"+JSON.stringify([job,state.employees.map(p=>[p.id,p.name,p.title])]);
+    if(signature===jobDetailsSignature)return;
+    jobDetailsSignature=signature;
     $("jobDetails").innerHTML = '<h3>' + esc(job.title) + '</h3><p>' + esc(labels[job.status]) + ' · ' + esc(job.reason) + '</p>' +
       (job.transcript || []).map(t => '<article><b>' + esc(t.name) + ' · ' + ({pro:"正方",con:"反方",judge:"裁判"}[t.role]) + '</b><pre>' + esc(t.text) + '</pre></article>').join("") +
       (job.kind !== "meeting" && job.output ? '<h4>成果</h4><pre>' + esc(job.output) + '</pre>' : "") +
@@ -599,7 +705,7 @@
     if (job.status === "plan_review") jobButton("确认并派发子任务", "dispatch");
     if (["failed","blocked","interrupted"].includes(job.status)) jobButton("重试未完成步骤", "retry");
     if (job.kind !== "meeting" && ["queued","blocked","failed","interrupted"].includes(job.status)) {
-      const select = document.createElement("select"); select.innerHTML = options(job.employee_id); select.setAttribute("aria-label","交接员工"); $("jobActions").append(select);
+      const select = document.createElement("select"); select.innerHTML = options(job.employee_id); select.setAttribute("aria-label","交接员工"); if(sameJob&&[...select.options].some(o=>o.value===oldAssigneeValue))select.value=oldAssigneeValue; $("jobActions").append(select);
       const button = document.createElement("button"); button.className="btn-soft"; button.textContent="交接任务"; button.onclick=()=>act("job",{id:job.id,op:"handover",employee_id:select.value}); $("jobActions").append(button);
     }
     if (!["done","cancelled"].includes(job.status)) jobButton("取消工作", "cancel");
@@ -608,6 +714,14 @@
       const button = document.createElement("button"); button.className = "btn-primary"; button.textContent = "以结论起草任务";
       button.onclick = () => { $("taskTitle").value = ("根据会议「" + job.title + "」的结论完成后续工作：\n" + job.output).slice(0,1000); $("jobDialog").close(); $("taskTitle").scrollIntoView({block:"center"}); $("taskTitle").focus(); toast("已填入任务草稿，可修改并选择负责人后提交"); };
       $("jobActions").append(button);
+    }
+    if(sameJob){
+      $("jobDetails").querySelectorAll("details").forEach((detail,i)=>detail.open=Boolean(visibleHistory[i]));
+      if(oldActionLabel){
+        const current=oldActionLabel==="select"?$("jobActions").querySelector("select"):
+          [...$("jobActions").querySelectorAll("button")].find(b=>b.textContent===oldActionLabel);
+        (current||$("jobDialog").querySelector(".close-dialog"))?.focus({preventScroll:true});
+      }
     }
   }
   function fillPolicy() {
@@ -640,8 +754,26 @@
     $("dateLabel").textContent = now.toLocaleDateString("zh-CN",{timeZone:state.policy.timezone,month:"long",day:"numeric",weekday:"long"});
     $("sceneClock").textContent = state.policy.timezone + " " + time(now);
   }
+  let customTourControls;
+  function wireCustomTour() {
+    return customTourControls=createCustomTour(sceneDirectory());
+  }
   function wire() {
     wireChairmanDriving();
+    $("employeeQuery").addEventListener("input",renderEmployeeFinder);
+    for(const id of ["employeeRoomFilter","employeeStatusFilter"])$(id).addEventListener("change",renderEmployeeFinder);
+    $("employeeClearFilters").onclick=()=>{
+      for(const id of ["employeeQuery","employeeRoomFilter","employeeStatusFilter"])$(id).value="";
+      renderEmployeeFinder(); $("employeeQuery").focus();
+    };
+    $("findEmployeeShortcut").onclick=()=>{setTab("team");$("employeeQuery").focus();};
+    $("employeeList").addEventListener("click",event=>{
+      const button=event.target.closest("[data-employee],[data-locate-employee]");
+      if(!button)return;
+      const person=state.employees.find(p=>p.id===(button.dataset.employee||button.dataset.locateEmployee));
+      if(!person)return;
+      if(button.dataset.locateEmployee)locateEmployee(person);else openEmployee(person);
+    });
     $("flatTeamOffice").onchange=e=>{flatOffice=e.target.value;renderFlatOffice();renderDesks();renderPeople();};
     document.querySelectorAll(".close-dialog").forEach(button => button.onclick = ()=>button.closest("dialog").close());
     for (const button of document.querySelectorAll("[data-tab]")) button.onclick = () => setTab(button.dataset.tab);
@@ -731,10 +863,14 @@
         }
       } else if (await act("boss", {command})) { $("bossCommand").value = ""; toast("布置完成，可以撤销"); }
     };
+    const customTour=wireCustomTour();
     $("chairmanTourStart")?.addEventListener("click", () => {
       if (editing) return toast("请先完成装修，再开始巡楼");
+      const preset=$("chairmanTourPreset").value;
+      const route=preset==="custom"?customTour.route():preset;
+      if (!route) return toast("请添加 2–8 个巡楼站点",true);
       if (chairmanDriving) setChairmanDriving(false,false);
-      if (!renderer3d?.beginChairmanTour($("chairmanTourPreset").value)) return toast("暂时找不到可通行的巡楼路线",true);
+      if (!renderer3d?.beginChairmanTour(route)) return toast("有站点暂时无法到达，请调整路线后重试",true);
       followChairman();
       $("officeScene").scrollIntoView({block:"nearest"});
     });
@@ -763,6 +899,13 @@
     $("addEmployee").onclick=()=>openEmployee();
     $("employeeForm").onsubmit = async e => { e.preventDefault(); const data={}; for(const [id,key] of [["employeeId","id"],["employeeName","name"],["employeeTitle","title"],["employeeColor","color"],["employeeSeat","seat_id"],["employeeDepartment","department"],["employeeBot","bot_id"],["employeeProvider","provider_id"],["employeePersonality","personality"]]) data[key]=$(id).value; if(await act("employee",data)) $("employeeDialog").close(); };
     $("deleteEmployee").onclick=async()=>{ if(await ask("移除这位员工？历史任务仍会保留。") && await act("remove_employee",{id:$("employeeId").value})) $("employeeDialog").close(); };
+    $("jobSearch").addEventListener("input",renderJobs);
+    $("jobFilter").addEventListener("change",renderJobs);
+    $("jobList").addEventListener("click",event=>{
+      const card=event.target.closest("[data-job]");
+      if(!card)return;
+      selectedJob=card.dataset.job; jobDetailsSignature=""; renderJob(); $("jobDialog").showModal();
+    });
     $("taskForm").onsubmit=async e=>{ e.preventDefault(); if(await act("task",{title:$("taskTitle").value,employee_id:$("taskOwner").value,kind:$("taskKind").value})) { $("taskTitle").value=""; toast("任务已加入队列"); } };
     $("meetingForm").onsubmit=async e=>{ e.preventDefault(); if(await act("meeting",{title:$("meetingTitle").value,rounds:Number($("meetingRounds").value),roles:{pro:$("rolePro").value,con:$("roleCon").value,judge:$("roleJudge").value}})) { $("meetingTitle").value=""; toast("会议已加入队列"); } };
     $("policyForm").oninput=()=>policyDirty=true;
@@ -784,7 +927,7 @@
             onStatus:message=>{ if (chairmanDriving&&renderer3d?.lost) setChairmanDriving(false,false); toast(message); },
             onChairmanTour:({result,index,total,scene,arrived})=>{
               const running=result==="running";
-              $("chairmanTourStart").disabled=running;
+              customTourControls?.setRunning(running);
               $("chairmanTourStop").disabled=!running;
               $("chairmanTourPreset").disabled=running;
               const name=sceneInfo(scene).short;

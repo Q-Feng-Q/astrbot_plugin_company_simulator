@@ -57,8 +57,42 @@ async function bridge() {
     await start.click();
     await page.locator('[data-floor-nav="2F"]').click();
     assert.match(await progress.textContent(),/停止/);
+    const preset=page.locator("#chairmanTourPreset"),editor=page.locator("#customTourEditor");
+    const room=page.locator("#customTourRoom"),add=page.locator("#customTourAdd"),items=page.locator("#customTourStops li");
+    await preset.selectOption("custom");
+    assert.ok(await editor.isVisible());
+    assert.ok(await start.isDisabled());
+    await room.selectOption("f1-reception");await add.click();
+    assert.ok(await start.isDisabled());
+    await room.selectOption("roof-garden");await add.click();
+    await room.selectOption("f2-open");await add.click();
+    await items.nth(1).locator('[data-action="up"]').click();
+    await items.nth(2).locator('[data-action="remove"]').click();
+    assert.match(await items.nth(0).textContent(),/屋顶/);
+    assert.match(await items.nth(1).textContent(),/前台|接待/);
+    await start.click();
+    assert.deepEqual(await page.evaluate(()=>window.__office.chairmanTour.stops),["roof-garden","f1-reception"]);
+    assert.ok(await add.isDisabled());
+    await page.keyboard.press("Escape");
+    await page.goto(url+"/?custom-tour-restored",{waitUntil:"commit"});
+    await page.locator("canvas[data-rendered=true]").waitFor();
+    await preset.selectOption("custom");
+    assert.equal(await items.count(),2);
+    assert.match(await items.nth(0).textContent(),/屋顶/);
+    await page.setViewportSize({width:390,height:844});
+    await add.scrollIntoViewIfNeeded();
+    assert.ok((await add.boundingBox()).height>=44);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    const valid=await page.evaluate(async ()=>{
+      const {ChairmanTour}=await import("/chairman-tour.js");
+      const make=route=>new ChairmanTour(route,[0,0,0],(from,to)=>[from,to]);
+      return [[],["f1-reception"],Array(9).fill("f1-reception"),["f1-reception","toString"],"constructor"].every(route=>{
+        try{make(route);return false;}catch(e){return e instanceof RangeError;}
+      });
+    });
+    assert.ok(valid);
     assert.deepEqual(posts,[]);
     assert.deepEqual(errors,[]);
-    console.log("Chairman tour: presets, progress, Escape, arrivals, manual takeover, view changes and no Bridge writes passed.");
+    console.log("Chairman tour: presets, progress, Escape, arrivals, manual takeover, view changes, custom editing/reorder/reload/mobile and no Bridge writes passed.");
   } finally { if(browser)await browser.close(); server.kill(); }
 })().catch(err=>{console.error(err);process.exitCode=1;});

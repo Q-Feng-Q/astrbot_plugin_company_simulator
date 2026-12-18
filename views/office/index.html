@@ -51,6 +51,7 @@
         <div class="scene-card-head">
           <div><div class="section-kicker">LIVE OFFICE <span class="live-dot"></span></div><h2>办公室现场</h2><p id="themeDescription">看看大家都在做什么</p></div>
           <div class="scene-actions">
+            <button type="button" class="btn-soft" id="findEmployeeShortcut">查找同事</button>
             <button class="btn-soft" id="meetingButton">▦ <span>召开辩论</span></button>
             <button class="btn-soft" id="interactionButton">✦ <span>安排互动</span></button>
             <button class="btn-soft" id="coffeeButton">☕ <span>去茶水间</span></button>
@@ -130,10 +131,22 @@
             <label>董事长巡楼路线<select id="chairmanTourPreset">
               <option value="campus">全楼巡视 · 9 站</option>
               <option value="amenities">一楼公共设施 · 4 站</option>
+              <option value="custom">自定义巡楼</option>
             </select></label>
             <button type="button" class="btn-soft" id="chairmanTourStart">开始巡楼</button>
             <button type="button" class="btn-soft" id="chairmanTourStop" disabled>停止巡楼</button>
-          </div></div>
+          </div>
+            <fieldset id="customTourEditor" class="custom-tour" hidden>
+              <legend>编辑自定义路线</legend>
+              <p class="hint" id="customTourRules">按顺序设置 2–8 站，可回访同一房间。</p>
+              <div class="custom-tour-add">
+                <label>添加目的地<select id="customTourRoom" aria-describedby="customTourRules"></select></label>
+                <button type="button" class="btn-soft" id="customTourAdd">添加一站</button>
+              </div>
+              <ol id="customTourStops" aria-label="自定义巡楼站点"></ol>
+              <p id="customTourStatus" class="hint" role="status" aria-live="polite"></p>
+            </fieldset>
+          </div>
           <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
           <p id="chairmanDriveHint" class="hint" hidden>选择第一人称后，拖动画面转头。用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
           <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
@@ -144,6 +157,13 @@
       <section class="tab-panel" id="tab-team" role="tabpanel" aria-labelledby="nav-team" data-tab-panel="team" hidden>
       <article class="panel-card" id="employees">
         <div class="panel-head"><div><div class="section-kicker">MEET THE TEAM</div><h2>我的同事</h2></div><button id="addEmployee" class="btn-add">＋ 添加同事</button></div>
+        <div class="employee-finder" role="search" aria-label="查找同事">
+          <label>搜索同事 <input id="employeeQuery" type="search" maxlength="80" placeholder="姓名、职位或部门" /></label>
+          <label>团队办公室 <select id="employeeRoomFilter"><option value="">所有办公室</option></select></label>
+          <label>状态 <select id="employeeStatusFilter"><option value="">全部状态</option></select></label>
+          <button type="button" class="btn-soft" id="employeeClearFilters">清除筛选</button>
+        </div>
+        <p id="employeeResultsCount" class="hint" role="status"></p>
         <div id="employeeList" class="employee-list"></div>
       </article>
       </section>
@@ -165,6 +185,16 @@
           <form id="meetingForm"><h3>辩论会议</h3><label>议题<textarea id="meetingTitle" required maxlength="500" rows="3" placeholder="公司是否应该实行每周四天工作制？"></textarea></label>
             <div class="form-row"><label>正方<select id="rolePro" required></select></label><label>反方<select id="roleCon" required></select></label><label>裁判<select id="roleJudge" required></select></label><label>轮数<select id="meetingRounds"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
             <button class="btn-primary">召集会议</button><p class="hint">每轮正反方各发言一次，裁判最后总结；1–4 轮，共 3–9 次调用。</p></form>
+        </div>
+        <div class="job-filters" aria-label="工作筛选">
+          <label>搜索工作<input id="jobSearch" type="search" placeholder="搜索标题、员工或状态"></label>
+          <label>状态<select id="jobFilter">
+            <option value="all" data-label="全部">全部</option>
+            <option value="actionable" data-label="待处理">待处理</option>
+            <option value="active" data-label="排队／进行中">排队／进行中</option>
+            <option value="finished" data-label="已结束">已结束</option>
+          </select></label>
+          <span id="jobResults" role="status"></span>
         </div>
         <div id="jobList" class="job-list"></div>
       </section>
