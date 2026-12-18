@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -136,7 +136,7 @@ def default_building():
                 {"id": "archive-room", "name": "公司档案室", "capacity": 2, "kind": "service"},
             ]},
         ],
-        "outdoor": {"id": "parking", "name": "室外停车区", "capacity": 24, "kind": "outdoor"},
+        "outdoor": {"id": "parking", "name": "室外停车区", "capacity": 8, "kind": "outdoor"},
     }
 
 
@@ -235,8 +235,8 @@ class Company:
                     layout = self.state.get("layout", {})
                     if isinstance(layout, dict):
                         self.state["layout"] = complete_layout(layout)
-                    if not isinstance(self.state.get("building"), dict):
-                        self.state["building"] = default_building()
+                    # The catalog describes the shipped campus, not user data.
+                    self.state["building"] = default_building()
                     if not isinstance(self.state.get("chairman"), dict):
                         self.state["chairman"] = default_chairman()
                     else:
@@ -443,7 +443,10 @@ class Company:
         chairman = self.state.setdefault("chairman", default_chairman())
         current_floor = chairman.get("floor", target["floor"])
         travel_seconds = 3 + abs(target["floor"] - current_floor) * 2.5
-        chairman.update(target, status="walking", current_task=command or f"前往{scene}",
+        catalog = default_building()
+        rooms = [room for floor in catalog["floors"] for room in floor["rooms"]] + [catalog["outdoor"]]
+        room_name = next((room["name"] for room in rooms if room["id"] == target["scene"]), target["scene"])
+        chairman.update(target, status="walking", current_task=command or f"前往{room_name}",
                         updated_at=stamp(), move_until=now().timestamp() + travel_seconds)
         return chairman
 
@@ -536,17 +539,13 @@ class Company:
                 floor = integer(data.get("floor"), 0, 3)
                 target = next((key for key, value in CHAIRMAN_SCENES.items() if value["floor"] == floor), "")
             chairman = self.chairman_move(target)
-            chairman["speech"] = f"我现在前往{target}。"
-            chairman["speech_until"] = now().timestamp() + 8
-            self.activity(f"虚拟董事长移动到 {target}", "chairman", "chairman")
+            self.activity(f"虚拟董事长{chairman['current_task']}", "chairman", "chairman")
         elif action == "chairman":
             op = data.get("op")
             if op == "move":
                 target = data.get("scene_id") or data.get("scene")
                 chairman = self.chairman_move(target)
-                chairman["speech"] = f"我现在前往{chairman['scene']}。"
-                chairman["speech_until"] = now().timestamp() + 8
-                self.activity(f"虚拟董事长移动到 {chairman['scene']}", "chairman", "chairman")
+                self.activity(f"虚拟董事长{chairman['current_task']}", "chairman", "chairman")
             elif op == "say":
                 self.chairman_instruction(data.get("text") or data.get("command"), data.get("scene_id") or data.get("target_scene") or "")
             else:

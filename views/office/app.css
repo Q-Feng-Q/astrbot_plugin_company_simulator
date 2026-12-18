@@ -297,3 +297,41 @@ body[data-style="festival"] .office-scene::after { content:"✦　✿　✦";pos
 /* 三层楼与虚拟董事长控制面板 */
 .building-scenes{display:flex;align-items:stretch;gap:7px;flex-wrap:wrap;padding:10px 2px 0;border-top:1px solid color-mix(in srgb,var(--line),transparent 35%);margin-top:10px}.building-scenes-title{align-self:center;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.06em;margin-right:2px}.scene-chip{display:grid;gap:2px;min-width:86px;padding:7px 9px;text-align:left;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);cursor:pointer;transition:.18s}.scene-chip b{font-size:9px;white-space:nowrap}.scene-chip small{font-size:7px;color:var(--muted);white-space:nowrap}.scene-chip:hover,.scene-chip.active{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-1px)}.chairman-speech{position:absolute;z-index:10;left:50%;top:12px;transform:translateX(-50%);display:flex;align-items:flex-start;gap:8px;max-width:min(650px,78%);padding:9px 13px;border:1px solid color-mix(in srgb,var(--accent),transparent 55%);border-radius:12px;background:color-mix(in srgb,var(--surface),transparent 7%);color:var(--ink);box-shadow:0 8px 22px color-mix(in srgb,var(--ink),transparent 88%);backdrop-filter:blur(8px);font-size:10px;line-height:1.4}.chairman-speech-mark{display:grid;place-items:center;width:22px;height:22px;flex:none;border-radius:7px;background:var(--accent-soft);color:var(--accent);font-size:14px}.chairman-speech b{display:block;color:var(--accent);font-size:9px;margin-bottom:2px}.chairman-speech #chairmanSpeechText{display:block;max-height:42px;overflow:auto}.chairman-controls{display:grid;gap:10px;margin-top:14px;padding:12px 13px;border:1px solid color-mix(in srgb,var(--accent),transparent 72%);border-radius:12px;background:color-mix(in srgb,var(--accent-soft),transparent 35%)}.chairman-controls-head{display:flex;align-items:center;justify-content:space-between}.chairman-controls-head h3{font-size:14px;margin:1px 0 0}.chairman-controls-head>span{padding:4px 8px;border-radius:999px;background:var(--surface);color:var(--accent);font-size:9px}.chairman-controls .form-row{align-items:end}.chairman-controls .form-row label{flex:1}.chairman-controls .form-row .btn-soft{height:36px;white-space:nowrap}.chairman-controls .inline-form{margin-top:0}.chairman-controls .inline-form input{min-width:0;flex:1}.chairman-controls .inline-form .btn-primary{white-space:nowrap}
 @media(max-width:730px){.building-scenes{overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px}.building-scenes-title{display:none}.scene-chip{min-width:92px}.chairman-speech{max-width:90%;font-size:9px}.chairman-controls .form-row{display:grid;grid-template-columns:1fr 1fr}.chairman-controls .form-row label{grid-column:1/-1}.chairman-controls .form-row .btn-soft{width:100%}.chairman-controls .inline-form{display:grid;grid-template-columns:1fr}.chairman-controls .inline-form .btn-primary{width:100%}}
+
+
+/* Hands-on chairman controls stay below the canvas, clear of camera and editor gestures. */
+.chairman-drive-bar[hidden],#chairmanDrive[hidden],#chairmanDriveHint[hidden],.chairman-speech[hidden]{display:none}
+.chairman-drive-bar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:10px 12px;margin-top:7px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.chairman-drive-bar span{margin-right:auto}
+.chairman-drive-bar b,.chairman-drive-bar small{display:block}
+.chairman-drive-bar small{color:var(--muted);margin-top:3px}
+.chairman-dpad{display:flex;gap:4px;align-items:center}
+.chairman-dpad button{min-width:42px;min-height:42px;border:1px solid var(--line);border-radius:8px;background:var(--accent-soft);color:var(--ink);font-size:17px;touch-action:none;user-select:none;cursor:pointer}
+.chairman-dpad button:active{background:var(--accent);color:var(--surface)}
+.chairman-dpad button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.chairman-speech{pointer-events:none;max-width:min(480px,72%);overflow-wrap:anywhere}
+.chairman-speech.anchored{transform:translate(-50%,-100%);left:var(--speaker-x);top:var(--speaker-y)}
+
+/* Scene navigation stays by the canvas, with persistent, keyboard-friendly room buttons. */
+.view-controls{margin-bottom:12px;display:grid;gap:8px}
+.view-controls[hidden],.view-controls .building-scenes[hidden]{display:none}
+.view-controls-top,.campus-floors{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.view-controls-top>label{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:12px;font-weight:700}
+.view-controls-top select{min-height:38px;border:1px solid var(--line);border-radius:9px;background:var(--surface);color:var(--ink);padding:5px 8px;font:inherit}
+.view-controls-top .btn-primary,.campus-floors button{min-height:38px}
+.view-controls-top .director-status{order:0;width:auto;margin-left:auto;font-size:11px}
+.campus-nav{display:grid;gap:7px}
+.campus-floors button[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft);color:var(--ink);box-shadow:inset 0 -2px var(--accent)}
+.view-controls .building-scenes{margin:0;padding:0;border:0;gap:6px;flex-wrap:wrap;overflow:visible}
+.view-controls .scene-chip{min-height:39px;min-width:auto;display:flex;gap:5px;align-items:center;padding:7px 10px}
+.view-controls .scene-chip b{font-size:11px}
+.view-controls .scene-chip small{font-size:10px}
+.view-controls button:focus-visible,.view-controls select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:730px){
+  .view-controls-top .director-status{width:100%;margin-left:0}
+  .view-controls-top select,.view-controls-top .btn-primary,.view-controls .btn-soft,.view-controls .scene-chip{min-height:44px}
+  .view-controls .scene-chip small{white-space:normal}
+}
+.office-scene.has-webgl .camera-tools button[data-camera="default"],.office-scene.has-webgl .camera-tools button[data-camera="top"]{width:auto;min-width:38px;padding-inline:5px;font-size:11px;font-weight:700}
+.office-scene.has-webgl .camera-tools button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+@media(max-width:730px){.office-scene.has-webgl .camera-tools button{height:36px;min-width:32px}}

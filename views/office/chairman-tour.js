@@ -1,0 +1,61 @@
+/* A local inspection tour. Presets and progress never make Bridge requests. */
+import { scenePoint } from "./office-layout.js";
+
+export const CHAIRMAN_TOURS = {
+  campus: ["outdoor-parking", "f1-open", "f1-meeting", "f2-manager-a", "f2-manager-b", "f3-chairman"],
+  amenities: ["f1-open", "f1-lounge", "f1-bathroom", "f1-cafeteria"],
+};
+const length = (a, b) => Math.hypot(...a.map((value, index) => value - b[index]));
+
+export class ChairmanTour {
+  constructor(preset, from, plan) {
+    this.stops = CHAIRMAN_TOURS[preset];
+    if (!this.stops) throw new RangeError("Unknown tour");
+    this.legs = this.stops.map(id => {
+      const to = scenePoint(id);
+      const path = plan(from, to);
+      if (!path) throw new Error("Unreachable tour stop");
+      from = to;
+      return path;
+    });
+    this.total = this.stops.length;
+    this.index = 0;
+    this.segment = 1;
+    this.offset = 0;
+    this.dwell = 0;
+    this.arrived = false;
+    this.position = this.legs[0][0];
+  }
+
+  advance(dt, motion) {
+    if (this.index >= this.total) return { position:this.position, done:true, walking:false };
+    const path = this.legs[this.index];
+    if (this.arrived) {
+      this.dwell += dt;
+      if (this.dwell < .85) return { position:this.position, walking:false };
+      this.index++;
+      this.segment = 1;
+      this.offset = this.dwell = 0;
+      this.arrived = false;
+      return { position:this.position, done:this.index === this.total, walking:false };
+    }
+
+    let budget = motion ? dt * 3.3 : Infinity;
+    while (this.segment < path.length) {
+      const a = path[this.segment - 1], b = path[this.segment], segmentLength = length(a, b);
+      const used = Math.min(budget, segmentLength - this.offset);
+      this.offset += used;
+      budget -= used;
+      if (this.offset < segmentLength) {
+        this.position = a.map((value,i) => value + (b[i] - value) * this.offset / segmentLength);
+        return {position:this.position, walking:true};
+      }
+      this.segment++;
+      this.offset = 0;
+    }
+
+    this.position = path[path.length - 1];
+    this.arrived = true;
+    return { position:this.position, walking:false };
+  }
+}

@@ -54,16 +54,34 @@
             <button class="btn-soft" id="meetingButton">▦ <span>召开辩论</span></button>
             <button class="btn-soft" id="interactionButton">✦ <span>安排互动</span></button>
             <button class="btn-soft" id="coffeeButton">☕ <span>去茶水间</span></button>
-          <button class="btn-soft" id="decorateButton">✿ <span>装修模式</span></button>
+          <button class="btn-soft" id="decorateButton" aria-pressed="false">✿ <span>装修模式</span></button>
           <button class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件">◌ <span>日常事件开</span></button>
           <button class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事">✧</button>
-            <button class="btn-icon" id="resetCamera" title="重置 3D 视角" aria-label="重置 3D 视角">⌖</button>
+            <button class="btn-icon" id="resetCamera" hidden title="重置 3D 视角" aria-label="重置 3D 视角">⌖</button>
           </div>
         </div>
         <div class="scene-frame">
+          <div class="view-controls" id="directorBar" hidden>
+            <div class="view-controls-top">
+              <label>镜头跟随 <select id="followEmployee"><option value="">不跟随</option></select></label>
+              <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
+              <button type="button" class="btn-primary" id="chairmanDrive" aria-pressed="false" hidden>亲自操控董事长</button>
+              <span class="director-status" id="followSceneLabel">全景视角</span>
+            </div>
+            <div class="campus-nav" role="group" aria-label="浏览公司场景">
+              <div class="campus-floors" id="campusFloors" role="group" aria-label="选择区域">
+                <button type="button" class="btn-soft" data-focus-scene="overview" aria-pressed="true">全景</button>
+                <button type="button" class="btn-soft" data-floor-nav="1F" aria-pressed="false">1F 公共区</button>
+                <button type="button" class="btn-soft" data-floor-nav="2F" aria-pressed="false">2F 管理层</button>
+                <button type="button" class="btn-soft" data-floor-nav="3F" aria-pressed="false">3F 董事长</button>
+                <button type="button" class="btn-soft" data-floor-nav="室外" aria-pressed="false">室外</button>
+              </div>
+              <div class="building-scenes" id="buildingScenes" role="group" aria-label="本层房间" hidden></div>
+            </div>
+          </div>
           <div id="officeScene" class="office-scene" data-style="cozy">
             <div class="scene-mode"><i></i><span id="renderMode">兼容场景</span><small>MINIATURE WORLD</small></div>
-            <div class="camera-tools" aria-label="3D 视角控制"><button data-camera="default" title="透视视角" aria-label="透视视角">◈</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">▦</button><span></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
+            <div class="camera-tools" aria-label="3D 视角控制"><button data-camera="default" title="透视视角" aria-label="透视视角">透视</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">俯视</button><span></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
             <div class="sun-glow"></div>
             <div class="scene-skyline"><div class="sun"></div><div class="cloud cloud-a"></div><div class="cloud cloud-b"></div></div>
             <div class="room open-room" id="openRoom"><div class="room-wall"></div><div class="room-label"><span>OPEN OFFICE</span><b>开放办公区</b></div><div class="window-set"><i></i><i></i><i></i></div><div class="doorway"><span>入口</span></div><div id="deskLayer" class="desk-layer"></div></div>
@@ -72,17 +90,22 @@
             <div id="employeeLayer" class="employee-layer"></div>
             <div class="scene-overlay"></div>
             <div class="scene-time"><span class="scene-time-sun">☼</span><span id="sceneClock">上午好</span><b id="sceneOpenLabel">营业中</b></div>
+            <div class="chairman-speech" id="chairmanSpeech" role="status" aria-live="polite" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
           <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工查看档案　·　</span>场景动画不会触发模型调用</span></div>
-          <div class="director-bar" id="directorBar" aria-label="镜头跟随控制" hidden>
-            <label>镜头跟随<select id="followEmployee"><option value="">自由全景</option></select></label>
-            <span class="director-status" id="followSceneLabel">全景视角</span>
-            <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
-            <div class="director-focus"><span>快速切景</span><button type="button" class="btn-soft" data-focus-scene="overview">全景</button><span class="director-focus-hint">下方场景目录会按楼层自动生成</span></div>
+          <div id="chairmanDriveBar" class="chairman-drive-bar" hidden>
+            <span><b>正在操控董事长</b><small>WASD / 方向键 · Enter 发言 · Esc 退出</small></span>
+            <div class="chairman-dpad" role="group" aria-label="按住方向键移动董事长">
+              <button type="button" data-drive="up" aria-label="往前走">↑</button>
+              <button type="button" data-drive="left" aria-label="往左走">←</button>
+              <button type="button" data-drive="down" aria-label="往后走">↓</button>
+              <button type="button" data-drive="right" aria-label="往右走">→</button>
+            </div>
+            <button type="button" class="btn-soft" id="chairmanDriveSpeak">发言</button>
+            <button type="button" class="btn-soft" id="chairmanDriveStop">退出</button>
           </div>
-          <div class="building-scenes" id="buildingScenes" aria-label="公司场景"></div>
-          <div class="chairman-speech" id="chairmanSpeech" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
+
         </div>
       </section>
 
@@ -99,7 +122,17 @@
         <div class="chairman-controls" aria-label="虚拟董事长控制">
           <div class="chairman-controls-head"><div><div class="section-kicker">VIRTUAL CHAIRMAN</div><h3>虚拟董事长</h3></div><span id="chairmanStatus">待命</span></div>
           <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
-          <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" placeholder="让董事长对全公司说点什么" required /><button class="btn-primary">董事长发言</button></form>
+          <div id="chairmanTourControls" hidden><div class="form-row">
+            <label>董事长巡楼路线<select id="chairmanTourPreset">
+              <option value="campus">全楼巡视 · 6 站</option>
+              <option value="amenities">一楼公共设施 · 4 站</option>
+            </select></label>
+            <button type="button" class="btn-soft" id="chairmanTourStart">开始巡楼</button>
+            <button type="button" class="btn-soft" id="chairmanTourStop" disabled>停止巡楼</button>
+          </div></div>
+          <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
+          <p id="chairmanDriveHint" class="hint" hidden>用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。换楼层可选择目的地。</p>
+          <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
         </div>
       </section>
       </div>

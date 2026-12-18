@@ -68,6 +68,8 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(chairman['floor'],1)
         self.apply('chairman_move',{'floor':0})
         self.assertEqual(self.company.state['chairman']['scene'],'parking')
+        self.assertEqual(self.company.state['chairman']['speech'],'大家好，今天辛苦了')
+        self.assertEqual(self.company.state['chairman']['current_task'],'前往室外停车区')
         self.assertTrue(any(actor['id']=='chairman' for actor in self.company.view()['actors']))
 
     def test_legacy_layout_migration_and_import(self):
@@ -79,6 +81,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(set(recovered.state['layout']),set(SEATS))
         self.apply('scene',{'layout':{seat:pos for seat,pos in recovered.state['layout'].items() if seat in SEATS[:8]}})
         self.assertEqual(set(self.company.state['layout']),set(SEATS))
+
+    def test_campus_catalog_upgrades_without_touching_custom_layout(self):
+        state = self.company.state
+        state["building"]["outdoor"]["capacity"] = 24
+        state["decorations"]["desk-12"] = "book"
+        expected_layout = copy.deepcopy(state["layout"])
+        self.company.persist()
+        reopened = Company(self.path, ROOT / "views/office/themes")
+        self.assertEqual(reopened.state["building"]["outdoor"]["capacity"], 8)
+        self.assertEqual(reopened.state["layout"], expected_layout)
+        self.assertEqual(reopened.state["decorations"]["desk-12"], "book")
 
     def test_employee_robot_id_and_old_record_migration(self):
         person = copy.deepcopy(self.company.state['employees'][0])
