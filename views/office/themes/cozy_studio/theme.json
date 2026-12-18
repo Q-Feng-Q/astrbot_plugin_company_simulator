@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "cozy_studio",
+  "name": "温暖工作室",
+  "description": "原木工位、柔和日光和一点绿植，适合轻松的小团队。",
+  "style": "cozy",
+  "palette": {
+    "page_bg": "#f4f3ef",
+    "surface": "#fffdfa",
+    "ink": "#343735",
+    "muted": "#858a84",
+    "accent": "#df916b",
+    "accent_soft": "#f9e9dd",
+    "wall": "#fffaf0",
+    "floor": "#e7d8bd",
+    "floor_line": "#dac7a4",
+    "desk": "#b47b56",
+    "desk_edge": "#81543c",
+    "plant": "#669578",
+    "lamp": "#f5ca68",
+    "window": "#c9e5df",
+    "shadow": "#5c49302a"
+  }
+}

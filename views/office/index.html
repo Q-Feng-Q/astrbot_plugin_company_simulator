@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <link rel="icon" href="./logo.svg" type="image/svg+xml" />
+  <title>机器人公司</title>
+  <link rel="stylesheet" href="./app.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><img class="brand-mark" src="./logo.svg" alt="机器人公司" /><div><b>小小公司</b><small>BOT COMPANY</small></div></div>
+      <div class="nav-label">工作空间</div>
+      <div class="nav-tabs" id="nav-tabs" role="tablist" aria-label="公司工作区" aria-orientation="vertical">
+        <button class="nav-item active" id="nav-overview" role="tab" aria-selected="true" aria-controls="tab-overview" data-tab="overview"><span>▦</span>办公室大屏</button>
+        <button class="nav-item" id="nav-team" role="tab" aria-selected="false" aria-controls="tab-team" tabindex="-1" data-tab="team"><span>♙</span>员工与工位</button>
+        <button class="nav-item" id="nav-workbench" role="tab" aria-selected="false" aria-controls="tab-workbench" tabindex="-1" data-tab="workbench"><span>▤</span>指令与任务</button>
+        <button class="nav-item" id="nav-settings" role="tab" aria-selected="false" aria-controls="tab-settings" tabindex="-1" data-tab="settings"><span>⚙</span>公司设置</button>
+        <button class="nav-item" id="nav-activities" role="tab" aria-selected="false" aria-controls="tab-activities" tabindex="-1" data-tab="activities"><span>◷</span>动态档案</button>
+      </div>
+      <div class="sidebar-spacer"></div>
+      <div class="side-clock"><div class="side-clock-label">公司时间</div><strong id="clock">--:--</strong><span id="dateLabel">正在读取日期</span></div>
+      <div class="demo-note"><span class="demo-dot"></span><span><b>模型角色公司</b><br />绑定 AstrBot Provider 后处理任务<br />角色不等同独立聊天账号</span></div>
+      <div class="sidebar-foot">可装修 · 可拓展主题<br /><span>COMPANY SIMULATOR · 0.5.2</span></div>
+    </aside>
+
+    <main class="main-content" id="officeMain">
+      <header class="topbar">
+        <div class="company-title">
+          <div class="eyebrow">YOUR LITTLE WORLD <span>✦</span></div>
+          <div class="company-name-row"><strong id="companyNameLabel">小小机器人公司</strong></div>
+        </div>
+      </header>
+
+      <div class="tab-panel active" id="tab-overview" role="tabpanel" aria-labelledby="nav-overview" data-tab-panel="overview">
+      <section class="welcome-row">
+        <div><h1>今天办公室怎么样？</h1><p id="welcomeText">同事们正在各自的工位忙碌，喝杯咖啡看看吧。</p></div>
+        <div class="weather-chip"><span class="weather-icon">☼</span><span><b id="weatherText">办公室很舒适</b><small>虚拟环境 · 不影响真实系统</small></span></div>
+      </section>
+
+      <section class="stats-grid" aria-label="办公室概览">
+        <article class="stat-card"><div class="stat-icon people-icon">♙</div><div><small>在岗同事</small><strong id="statPeople">0 <em>人</em></strong></div><span class="stat-spark">⌁</span></article>
+        <article class="stat-card"><div class="stat-icon room-icon">▧</div><div><small>办公室状态</small><strong id="statOffice">休息中</strong></div><span class="stat-spark">⌂</span></article>
+        <article class="stat-card"><div class="stat-icon light-icon">☼</div><div><small>灯光与设备</small><strong id="statLights">灯光已关闭</strong></div><span class="stat-spark">✧</span></article>
+        <article class="stat-card"><div class="stat-icon theme-icon">✿</div><div><small>当前主题</small><strong id="statTheme">温暖工作室</strong></div><span class="stat-spark">❋</span></article>
+      </section>
+
+      <section class="scene-card">
+        <div class="scene-card-head">
+          <div><div class="section-kicker">LIVE OFFICE <span class="live-dot"></span></div><h2>办公室现场</h2><p id="themeDescription">看看大家都在做什么</p></div>
+          <div class="scene-actions">
+            <button class="btn-soft" id="meetingButton">▦ <span>召开辩论</span></button>
+            <button class="btn-soft" id="interactionButton">✦ <span>安排互动</span></button>
+            <button class="btn-soft" id="coffeeButton">☕ <span>去茶水间</span></button>
+          <button class="btn-soft" id="decorateButton">✿ <span>装修模式</span></button>
+          <button class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件">◌ <span>日常事件开</span></button>
+          <button class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事">✧</button>
+            <button class="btn-icon" id="resetCamera" title="重置 3D 视角" aria-label="重置 3D 视角">⌖</button>
+          </div>
+        </div>
+        <div class="scene-frame">
+          <div id="officeScene" class="office-scene" data-style="cozy">
+            <div class="scene-mode"><i></i><span id="renderMode">兼容场景</span><small>MINIATURE WORLD</small></div>
+            <div class="camera-tools" aria-label="3D 视角控制"><button data-camera="default" title="透视视角" aria-label="透视视角">◈</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">▦</button><span></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
+            <div class="sun-glow"></div>
+            <div class="scene-skyline"><div class="sun"></div><div class="cloud cloud-a"></div><div class="cloud cloud-b"></div></div>
+            <div class="room open-room" id="openRoom"><div class="room-wall"></div><div class="room-label"><span>OPEN OFFICE</span><b>开放办公区</b></div><div class="window-set"><i></i><i></i><i></i></div><div class="doorway"><span>入口</span></div><div id="deskLayer" class="desk-layer"></div></div>
+            <div class="room meeting-room" id="meetingRoom"><div class="room-wall"></div><div class="room-label"><span>MEETING ROOM</span><b>会议室</b></div><div class="meeting-table"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="screen">TODAY'S IDEAS <span>✦</span></div></div>
+            <div class="room lounge-room" id="loungeRoom"><div class="room-wall"></div><div class="room-label"><span>LOUNGE</span><b>茶水间</b></div><div class="counter"><span>☕</span><span>◡</span></div><div class="sofa"><i></i><i></i></div><div class="lounge-plant">♣</div></div>
+            <div id="employeeLayer" class="employee-layer"></div>
+            <div class="scene-overlay"></div>
+            <div class="scene-time"><span class="scene-time-sun">☼</span><span id="sceneClock">上午好</span><b id="sceneOpenLabel">营业中</b></div>
+            <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
+          </div>
+          <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工查看档案　·　</span>场景动画不会触发模型调用</span></div>
+          <div class="director-bar" id="directorBar" aria-label="镜头跟随控制" hidden>
+            <label>镜头跟随<select id="followEmployee"><option value="">自由全景</option></select></label>
+            <span class="director-status" id="followSceneLabel">全景视角</span>
+            <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
+            <div class="director-focus"><span>快速切景</span><button type="button" class="btn-soft" data-focus-scene="overview">全景</button><span class="director-focus-hint">下方场景目录会按楼层自动生成</span></div>
+          </div>
+          <div class="building-scenes" id="buildingScenes" aria-label="公司场景"></div>
+          <div class="chairman-speech" id="chairmanSpeech" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
+        </div>
+      </section>
+
+      <div id="editTools" class="edit-tools" hidden>
+        <b>拖动桌面移动工位 · 点击工位标签选择装饰 · 拖动空白处旋转</b>
+        <button class="btn-soft" id="undoScene">撤销装修</button><button class="btn-soft" id="redoScene">重做</button>
+        <button class="btn-soft" id="exportLayout">导出布局</button><button class="btn-soft" id="importLayout">导入布局</button>
+        <input type="file" id="layoutFile" accept="application/json,.json" hidden />
+      </div>
+      <section class="boss-card panel-card">
+        <div class="panel-head"><h2>BOSS 指令台</h2><span>公司布置模板 · 定向交办员工</span></div>
+        <form id="bossForm" class="inline-form boss-command-form"><select id="bossTarget" aria-label="指令目标"><option value="">公司装修指令</option></select><input id="bossCommand" required maxlength="1000" placeholder="布置公司迎接春节，或让主管巡查一下公司" /><button class="btn-primary">下达指令</button></form>
+        <p class="hint">选择员工后会把指令交给该员工；选择“虚拟董事长”会让董事长直接发言。巡查和移动会自动切换楼层视角。未选择员工时可执行公司装修模板。</p>
+        <div class="chairman-controls" aria-label="虚拟董事长控制">
+          <div class="chairman-controls-head"><div><div class="section-kicker">VIRTUAL CHAIRMAN</div><h3>虚拟董事长</h3></div><span id="chairmanStatus">待命</span></div>
+          <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
+          <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" placeholder="让董事长对全公司说点什么" required /><button class="btn-primary">董事长发言</button></form>
+        </div>
+      </section>
+      </div>
+
+      <section class="tab-panel" id="tab-team" role="tabpanel" aria-labelledby="nav-team" data-tab-panel="team" hidden>
+      <article class="panel-card" id="employees">
+        <div class="panel-head"><div><div class="section-kicker">MEET THE TEAM</div><h2>我的同事</h2></div><button id="addEmployee" class="btn-add">＋ 添加同事</button></div>
+        <div id="employeeList" class="employee-list"></div>
+      </article>
+      </section>
+
+      <section class="tab-panel" id="tab-activities" role="tabpanel" aria-labelledby="nav-activities" data-tab-panel="activities" hidden>
+      <article class="panel-card" id="activities">
+        <div class="panel-head"><div><div class="section-kicker">LITTLE MOMENTS</div><h2>办公室动态</h2></div><button id="exportData" class="text-button">导出档案</button></div>
+        <div id="activityList" class="activity-list"></div>
+      </article>
+      </section>
+
+      <section class="tab-panel" id="tab-workbench" role="tabpanel" aria-labelledby="nav-workbench" data-tab-panel="workbench" hidden>
+      <section class="panel-card workbench" id="workbench">
+        <div class="panel-head"><div><div class="section-kicker">MAKE THINGS HAPPEN</div><h2>任务与会议</h2></div><span id="usageLabel"></span></div>
+        <div class="work-forms">
+          <form id="taskForm"><h3>派发任务</h3><label>目标与验收要求<textarea id="taskTitle" required maxlength="1000" rows="3" placeholder="为公司设计一份春节活动方案，包含时间表与分工"></textarea></label>
+            <div class="form-row"><label>负责人<select id="taskOwner" required></select></label><label>工作方式<select id="taskKind"><option value="task">直接完成文本任务</option><option value="plan">主管拆解（确认后派发）</option></select></label></div>
+            <button class="btn-primary">加入工作队列</button><p class="hint">拆解最多 6 个独立子任务。提交后在工作时段内按额度调用模型。</p></form>
+          <form id="meetingForm"><h3>辩论会议</h3><label>议题<textarea id="meetingTitle" required maxlength="500" rows="3" placeholder="公司是否应该实行每周四天工作制？"></textarea></label>
+            <div class="form-row"><label>正方<select id="rolePro" required></select></label><label>反方<select id="roleCon" required></select></label><label>裁判<select id="roleJudge" required></select></label><label>轮数<select id="meetingRounds"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
+            <button class="btn-primary">召集会议</button><p class="hint">每轮正反方各发言一次，裁判最后总结；1–4 轮，共 3–9 次调用。</p></form>
+        </div>
+        <div id="jobList" class="job-list"></div>
+      </section>
+      </section>
+      <section class="tab-panel" id="tab-settings" role="tabpanel" aria-labelledby="nav-settings" data-tab-panel="settings" hidden>
+      <section class="panel-card settings" aria-labelledby="companySettingsTitle">
+        <div class="panel-head"><div><div class="section-kicker">COMPANY PROFILE</div><h2 id="companySettingsTitle">公司与办公室</h2></div><span>名称、主题与营业状态</span></div>
+        <div class="company-settings-controls">
+          <label>公司名称<input id="companyName" aria-label="公司名称" maxlength="40" value="小小机器人公司" /></label>
+          <label class="theme-select-wrap"><span>办公室风格</span><select id="themeSelect" aria-label="办公室风格"></select></label>
+          <button id="toggleOffice" type="button" class="btn-primary"><span>☀</span> <span id="toggleOfficeLabel">下班关灯</span></button>
+        </div>
+      </section>
+      <section class="panel-card settings" id="settings">
+        <div class="panel-head"><div><div class="section-kicker">YOUR COMPANY, YOUR RULES</div><h2>工作策略</h2></div><button id="pauseCompany" class="btn-soft">暂停公司</button></div>
+        <form id="policyForm">
+          <div class="form-row"><label>公司时区<input name="timezone" value="Asia/Shanghai" required /></label><label>开门方式<select name="mode"><option value="auto">按排班自动</option><option value="open">手动开门</option><option value="closed">手动下班</option></select></label><label>工作强度<select name="intensity"><option value="relaxed">轻松 · 并发 1</option><option value="normal">正常 · 并发 2</option><option value="busy">繁忙 · 并发 3</option></select></label><label>日常气氛<select name="ambience"><option value="quiet">安静（暂停随机事件）</option><option value="natural">自然</option><option value="lively">活泼</option></select></label></div>
+          <div class="form-row"><label>上班<input type="time" name="start" required /></label><label>下班<input type="time" name="end" required /></label><label>午休开始<input type="time" name="lunch_start" required /></label><label>午休结束<input type="time" name="lunch_end" required /></label></div>
+          <fieldset id="weekdays"><legend>工作日</legend></fieldset>
+          <div class="form-row"><label>每日调用上限<input type="number" name="daily_limit" min="0" max="1000" required /></label><label>每小时调用上限<input type="number" name="hourly_limit" min="0" max="100" required /></label><label>每员工每日上限<input type="number" name="employee_limit" min="0" max="1000" required /></label><label>会议每日上限<input type="number" name="meeting_limit" min="0" max="1000" required /></label></div>
+          <div class="form-row"><label>每次输出 Token 上限<input type="number" name="max_tokens" min="128" max="4096" required /></label><label>调用超时（秒）<input type="number" name="timeout" min="15" max="300" required /></label><label>日常事件每日上限<input type="number" name="event_limit" min="0" max="200" required /></label><label class="check"><input type="checkbox" name="reduced_motion" />减少动画</label></div>
+          <button class="btn-primary">保存工作策略</button><p class="hint">额度以实际发起的调用尝试计数（失败也计入）。下班或暂停后，当前步骤完成才停止后续调用；工作强度不会提高硬额度。当前不估算费用。</p>
+        </form>
+      </section>
+      </section>
+      <footer class="footer-note">虚拟动作不调用模型 · <span id="saveStatus" role="status">正在连接 AstrBot…</span></footer>
+    </main>
+  </div>
+
+  <dialog id="employeeDialog" class="employee-dialog">
+    <form method="dialog" id="employeeForm">
+      <div class="dialog-head"><div><div class="section-kicker">TEAM MEMBER</div><h2 id="dialogTitle">添加一位同事</h2></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+      <input type="hidden" id="employeeId" />
+      <label>名字<input id="employeeName" required maxlength="24" placeholder="比如：小星" /></label>
+      <label>岗位<input id="employeeTitle" required maxlength="24" placeholder="比如：设计师" /></label>
+      <label>工位<select id="employeeSeat"></select></label>
+      <label>代表色<input id="employeeColor" type="color" value="#ee9d68" /></label>
+      <label>部门<input id="employeeDepartment" maxlength="40" value="创意工作室" /></label>
+      <label>AstrBot 机器人 ID<select id="employeeBot"><option value="">未绑定机器人</option></select></label>
+      <label>文本 Provider<select id="employeeProvider"><option value="">未绑定模型</option></select></label>
+      <label>表达习惯与职责补充<textarea id="employeePersonality" maxlength="600" rows="3"></textarea></label>
+      <p class="hint">机器人 ID 从 AstrBot 已加载的平台实例中选择；文本 Provider 用于模型任务。两者可分别设置，留空时仍可布置角色。</p>
+      <div class="dialog-actions"><button type="button" class="btn-danger" id="deleteEmployee">移除同事</button><div><button type="button" class="btn-soft close-dialog">取消</button><button type="submit" class="btn-primary">保存</button></div></div>
+    </form>
+  </dialog>
+  <dialog id="decoDialog" class="employee-dialog"><h2 id="decoTitle">工位装饰</h2><div id="decoChoices" class="deco-choices"></div><button class="btn-soft close-dialog">关闭</button></dialog>
+  <dialog id="interactionDialog" class="employee-dialog interaction-dialog">
+    <div class="dialog-head"><div><div class="section-kicker">LITTLE TEAM MOMENTS</div><h2>安排一场办公室互动</h2><p>同事们会离开工位，完成后回到原来的位置。</p></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+    <div id="interactionChoices" class="interaction-choices"></div>
+    <p class="hint">纯场景动画，不调用模型；在“减少动画”开启时会暂停互动动画。</p>
+  </dialog>
+  <dialog id="jobDialog" class="employee-dialog job-dialog"><div class="dialog-head"><h2>工作档案</h2><button class="close-dialog" aria-label="关闭">×</button></div><div id="jobDetails"></div><div id="jobActions" class="job-actions"></div></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="confirmDialog" class="employee-dialog"><form method="dialog"><h2>确认操作</h2><p id="confirmMessage"></p><textarea id="confirmInput" rows="4" maxlength="1000" aria-label="修改意见" hidden></textarea><div class="dialog-actions"><button class="btn-soft" value="cancel">取消</button><button class="btn-primary" value="yes">确认</button></div></form></dialog>
+  <script type="module" src="./office-3d.js"></script>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

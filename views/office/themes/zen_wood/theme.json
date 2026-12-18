@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "zen_wood",
+  "name": "和风木作",
+  "description": "浅木地板、纸窗和安静的苔绿色。",
+  "style": "zen",
+  "palette": {
+    "page_bg": "#f2f0e8",
+    "surface": "#fffdf5",
+    "ink": "#3d4037",
+    "muted": "#898b7e",
+    "accent": "#718d73",
+    "accent_soft": "#e5ece0",
+    "wall": "#f8f3e7",
+    "floor": "#d9c9a8",
+    "floor_line": "#c9b58e",
+    "desk": "#a77f58",
+    "desk_edge": "#785b40",
+    "plant": "#557b59",
+    "lamp": "#edc875",
+    "window": "#dae9df",
+    "shadow": "#4c483020"
+  }
+}

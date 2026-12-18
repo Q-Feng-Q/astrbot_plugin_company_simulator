@@ -1,0 +1,698 @@
+"""Persistent company state. No AstrBot imports or model calls in this module."""
+from __future__ import annotations
+
+import copy
+import json
+import math
+import re
+import secrets
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+VERSION = "0.6.0"
+ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
+DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
+         "robot", "plush", "pencil_cup", "clock", "trophy", "snacks", "none"}
+SEATS = [f"desk-{i}" for i in range(1, 29)]
+LIVE = {"queued", "running", "blocked", "interrupted"}
+EVENTS = [
+    ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
+    ("away", "暂时离开工位，稍后回来"), ("break", "到窗边伸了个懒腰"),
+    ("idle", "给桌上的绿植浇水"), ("idle", "把散落的便笺整理好了"),
+    ("idle", "擦了擦显示器"), ("idle", "换上了喜欢的桌面壁纸"),
+    ("break", "在茶水间研究今天吃什么"), ("break", "分享了一包小饼干"),
+    ("idle", "找到了一支失踪的笔"), ("idle", "把椅子调到了舒服的位置"),
+    ("idle", "给同事比了个早安手势"), ("idle", "把工牌摆端正了"),
+    ("break", "去茶水间洗杯子"), ("break", "端来一盘切好的水果"),
+    ("idle", "给白板换了一支新笔"), ("idle", "把桌面的线缆理整齐了"),
+    ("idle", "发现窗边的植物长了新叶"), ("break", "和同事聊了两句周末计划"),
+    ("idle", "在便笺上画了一只小猫"), ("idle", "摆正了桌上的相框"),
+    ("break", "在休息区看了会儿窗外"), ("idle", "收到同事送来的小零食"),
+    ("idle", "整理了书架上的几本书"), ("idle", "把会议室椅子推回原位"),
+    ("break", "为午餐选择纠结了一小会儿"), ("idle", "给新同事指了指茶水间"),
+    ("idle", "找到了昨天记下的灵感"), ("break", "试了试新口味的茶"),
+    ("idle", "给桌面的小摆件换了位置"), ("idle", "把公共白板擦干净了"),
+]
+
+# 董事长可移动到的真实公司场景。坐标是 3D 场景使用的逻辑位置，前端可以按楼层
+# 重新投影；保存 scene ID 后即使更换视角或主题也不会丢失位置。
+CHAIRMAN_SCENES = {
+    "public-office": {"floor": 1, "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+    "meeting-room": {"floor": 1, "position": {"x": 3.5, "y": 0.0, "z": -1.4}},
+    "tea-room": {"floor": 1, "position": {"x": 4.2, "y": 0.0, "z": 2.2}},
+    "restroom": {"floor": 1, "position": {"x": -3.8, "y": 0.0, "z": 3.1}},
+    "cafeteria": {"floor": 1, "position": {"x": 5.0, "y": 0.0, "z": 4.0}},
+    "supervisor-office-a": {"floor": 2, "position": {"x": -2.4, "y": 1.0, "z": -1.2}},
+    "supervisor-office-b": {"floor": 2, "position": {"x": 2.4, "y": 1.0, "z": -1.2}},
+    "manager-lounge": {"floor": 2, "position": {"x": 0.0, "y": 1.0, "z": 2.2}},
+    "chairman-office": {"floor": 3, "position": {"x": 0.0, "y": 2.0, "z": -1.0}},
+    "executive-lounge": {"floor": 3, "position": {"x": 2.8, "y": 2.0, "z": 2.0}},
+    "archive-room": {"floor": 3, "position": {"x": -2.8, "y": 2.0, "z": 2.0}},
+    "parking": {"floor": 0, "position": {"x": 0.0, "y": -1.0, "z": 6.0}},
+}
+# 页面和渲染器使用的场景 ID 别名，统一映射到持久化场景。
+CHAIRMAN_SCENE_ALIASES = {
+    "f1-open": "public-office", "f1-meeting": "meeting-room",
+    "f1-lounge": "tea-room", "f1-bathroom": "restroom",
+    "f1-cafeteria": "cafeteria", "f2-manager-a": "supervisor-office-a",
+    "f2-manager-b": "supervisor-office-b", "f3-chairman": "chairman-office",
+    "outdoor-parking": "parking",
+}
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def stamp():
+    return now().isoformat(timespec="seconds")
+
+
+def uid():
+    return secrets.token_hex(12)
+
+
+def text(value, limit=200, default=""):
+    return value.strip()[:limit] if isinstance(value, str) and value.strip() else default
+
+
+def integer(value, low, high):
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise ValueError(f"请输入 {low}–{high} 之间的整数")
+    return value
+
+
+def default_layout():
+    # 28 个工位按 7 列 × 4 排布，保留足够的通道宽度让人物走动。
+    columns = [5, 17, 29, 41, 53, 65, 77]
+    rows = [8, 25, 42, 59]
+    return {s: {"x": columns[i % 7], "y": rows[i // 7]} for i, s in enumerate(SEATS)}
+
+
+def complete_layout(layout):
+    """保留已有工位坐标，并为旧版缺少的工位找一个不重叠位置。"""
+    if not isinstance(layout, dict) or not set(layout).issubset(SEATS):
+        raise ValueError(f"布局只能包含 {SEATS[0]} 至 {SEATS[-1]}")
+    result = copy.deepcopy(layout)
+    occupied = []
+    for pos in result.values():
+        if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
+            occupied.append((pos["x"], pos["y"]))
+    # 宽松网格供旧布局迁移使用，和旧工位坐标重合时自动挑选下一个空位。
+    candidates = [(x, y) for y in range(0, 66, 13) for x in range(0, 79, 10)]
+    for seat in SEATS:
+        if seat in result:
+            continue
+        spot = next(((x, y) for x, y in candidates
+                     if all(abs(x - ox) >= 9 or abs(y - oy) >= 11 for ox, oy in occupied)), None)
+        if spot is None:
+            raise ValueError("无法自动为新增工位安排空位")
+        result[seat] = {"x": spot[0], "y": spot[1]}
+        occupied.append(spot)
+    return result
+
+
+def default_building():
+    """公司三层楼与室外区域的静态场景目录。"""
+    return {
+        "floors": [
+            {"id": "floor-1", "name": "1F · 公共办公层", "rooms": [
+                {"id": "public-office", "name": "公共办公区", "capacity": 28, "kind": "office"},
+                {"id": "meeting-room", "name": "会议室", "capacity": 12, "kind": "meeting"},
+                {"id": "tea-room", "name": "茶水间", "capacity": 6, "kind": "lounge"},
+                {"id": "restroom", "name": "卫生间", "capacity": 4, "kind": "service"},
+                {"id": "cafeteria", "name": "食堂", "capacity": 24, "kind": "cafeteria"},
+            ]},
+            {"id": "floor-2", "name": "2F · 管理层", "rooms": [
+                {"id": "supervisor-office-a", "name": "主管办公室 A", "capacity": 3, "kind": "office"},
+                {"id": "supervisor-office-b", "name": "主管办公室 B", "capacity": 3, "kind": "office"},
+                {"id": "manager-lounge", "name": "管理层休息区", "capacity": 8, "kind": "lounge"},
+            ]},
+            {"id": "floor-3", "name": "3F · 董事长层", "rooms": [
+                {"id": "chairman-office", "name": "董事长办公室", "capacity": 8, "kind": "executive"},
+                {"id": "executive-lounge", "name": "董事会客厅", "capacity": 12, "kind": "meeting"},
+                {"id": "archive-room", "name": "公司档案室", "capacity": 2, "kind": "service"},
+            ]},
+        ],
+        "outdoor": {"id": "parking", "name": "室外停车区", "capacity": 24, "kind": "outdoor"},
+    }
+
+
+def default_chairman():
+    return {
+        "id": "chairman", "name": "虚拟董事长", "title": "董事长", "color": "#c58b4b",
+        "floor": 3, "scene": "chairman-office", "position": {"x": 0.0, "y": 2.0, "z": -1.0},
+        "status": "idle", "current_task": "等待 BOSS 指令", "speech": "欢迎来到公司。",
+        "speech_until": 0, "move_until": 0, "updated_at": stamp(),
+    }
+
+
+def default_state():
+    people = [("小沐", "主管", "#ee9d68"), ("禾禾", "设计师", "#86b99c"),
+              ("阿蓝", "工程师", "#7ea9d5"), ("糖糖", "运营", "#d58eb2")]
+    return {"schema_version": 3, "revision": 0, "company_name": "小小机器人公司",
+            "theme_id": "cozy_studio", "mode": "auto", "paused": False,
+            "random_events": True, "reduced_motion": False, "ambience": "natural",
+            "layout": default_layout(), "decorations": {"desk-1": "plant", "desk-2": "coffee", "desk-3": "book"},
+            "building": default_building(), "chairman": default_chairman(),
+            "scene_undo": [], "scene_redo": [], "requests": [], "patrols": {},
+            "employees": [{"id": f"employee-{i+1}", "name": n, "title": t,
+                           "seat_id": SEATS[i], "color": c, "provider_id": "", "bot_id": "",
+                           "personality": "友善、简洁，认真说明依据", "department": "创意工作室"}
+                          for i, (n, t, c) in enumerate(people)],
+            "policy": {"timezone": "Asia/Shanghai", "start": "09:00", "end": "18:00",
+                       "lunch_start": "12:00", "lunch_end": "13:00", "weekdays": [0, 1, 2, 3, 4],
+                       "intensity": "normal", "daily_limit": 40, "hourly_limit": 10,
+                       "employee_limit": 20, "meeting_limit": 15, "max_tokens": 800,
+                       "timeout": 90, "event_limit": 30},
+            "tasks": [], "meetings": [], "activities": [],
+            "usage": {"days": {}, "hours": {}}, "life": {}, "event_day": "",
+            "event_count": 0, "next_event": 0, "phase": "closed", "updated_at": stamp()}
+
+
+def load_themes(root):
+    result = []
+    for file in sorted(Path(root).glob("*/theme.json")):
+        try:
+            raw = json.loads(file.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict) or raw.get("id") != file.parent.name or not ID.fullmatch(file.parent.name):
+                continue
+            palette = raw.get("palette", {})
+            if not isinstance(palette, dict):
+                continue
+            item = {"id": raw["id"], "name": text(raw.get("name"), 40, raw["id"]),
+                    "description": text(raw.get("description"), 160),
+                    "style": raw.get("style") if raw.get("style") in ("cozy", "neon", "zen", "festival", "classic") else "classic",
+                    "palette": {k: v for k, v in palette.items() if ID.fullmatch(k) and isinstance(v, str) and COLOR.fullmatch(v)},
+                    "assets": {}}
+            assets = raw.get("assets", {})
+            if isinstance(assets, dict):
+                for key in ("background", "desk", "avatar"):
+                    asset = assets.get(key)
+                    if not isinstance(asset, str) or not re.fullmatch(r"[A-Za-z0-9_/-]+\.(png|webp|jpg|svg)", asset):
+                        continue
+                    path = (file.parent / asset).resolve()
+                    if file.parent.resolve() in path.parents and path.is_file():
+                        item["assets"][key] = f"themes/{raw['id']}/{asset}"
+            item["preview"] = f"themes/{raw['id']}/preview.svg" if (file.parent / "preview.svg").is_file() else ""
+            result.append(item)
+        except (OSError, ValueError, TypeError):
+            continue
+    return result
+
+
+class Company:
+    def __init__(self, path: Path, theme_dir: Path):
+        self.path = path
+        self.theme_dir = theme_dir
+        self.state = default_state()
+        self.load_warning = ""
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                if not isinstance(raw, dict) or raw.get("schema_version") not in (1, 2, 3):
+                    raise ValueError("unsupported schema")
+                if raw["schema_version"] == 1:
+                    # Preserve office customizations made by the initial scene preview.
+                    for key in ("company_name", "theme_id", "decorations", "random_events", "ambience"):
+                        if key in raw:
+                            self.state[key] = raw[key]
+                    self.state["employees"] = []
+                    for p in raw.get("employees", [])[:8]:
+                        self.employee(p)
+                else:
+                    for key in ("employees", "tasks", "meetings", "activities", "requests", "scene_undo", "scene_redo"):
+                        if not isinstance(raw.get(key), list):
+                            raise ValueError(key)
+                    for key in ("policy", "usage", "life", "layout", "decorations"):
+                        if not isinstance(raw.get(key), dict):
+                            raise ValueError(key)
+                    self.state.update(raw)
+                    self.state["schema_version"] = 3
+                    # 0.5.x 只保存了 8 个工位；升级时保留旧布局并补齐到 28 个工位。
+                    layout = self.state.get("layout", {})
+                    if isinstance(layout, dict):
+                        self.state["layout"] = complete_layout(layout)
+                    if not isinstance(self.state.get("building"), dict):
+                        self.state["building"] = default_building()
+                    if not isinstance(self.state.get("chairman"), dict):
+                        self.state["chairman"] = default_chairman()
+                    else:
+                        chairman = self.state["chairman"]
+                        for key, value in default_chairman().items():
+                            chairman.setdefault(key, copy.deepcopy(value))
+                    if not isinstance(self.state.get("patrols", {}), dict):
+                        self.state["patrols"] = {}
+                    for employee in self.state.get("employees", []):
+                        if isinstance(employee, dict):
+                            employee.setdefault("bot_id", "")
+                for job in self.jobs():
+                    if job["status"] == "running":
+                        job.update(status="interrupted", reason="插件重启中断，请手动重试；已完成步骤保留")
+                self.state["life"] = {}
+            except (OSError, ValueError, TypeError, KeyError, AttributeError):
+                backup = path.with_name(f"company_state.invalid-{uid()}.json")
+                path.replace(backup)
+                self.state = default_state()
+                self.load_warning = f"原数据无法读取，已保留备份：{backup.name}"
+        self.persist()
+
+    def jobs(self):
+        return self.state["tasks"] + self.state["meetings"]
+
+    def persist(self):
+        self.state["revision"] += 1
+        self.state["updated_at"] = stamp()
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        temp = self.path.with_suffix(".tmp")
+        temp.write_text(json.dumps(self.state, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(self.path)
+
+    def activity(self, message, kind="system", person=""):
+        self.state["activities"].insert(0, {"id": uid(), "time": stamp(), "text": message, "kind": kind, "person": person})
+        del self.state["activities"][300:]
+
+    def local_time(self, dt=None):
+        return (dt or now()).astimezone(ZoneInfo(self.state["policy"]["timezone"]))
+
+    def phase(self, dt=None):
+        s = self.state
+        if s["mode"] != "auto":
+            return s["mode"]
+        p = s["policy"]; local = self.local_time(dt); clock = local.strftime("%H:%M")
+        start, end = p["start"], p["end"]
+        overnight = start > end
+        workday = local - timedelta(days=1) if overnight and clock < end else local
+        inside = (clock >= start or clock < end) if overnight else start <= clock < end
+        if not inside or workday.weekday() not in p["weekdays"]:
+            return "closed"
+        if p["lunch_start"] <= clock < p["lunch_end"]:
+            return "lunch"
+        return "open"
+
+    def usage_today(self):
+        return self.state["usage"]["days"].get(self.local_time().strftime("%Y-%m-%d"), {"calls": 0, "employees": {}, "meetings": 0})
+
+    def gate(self, job):
+        s = self.state; p = s["policy"]; local = self.local_time()
+        if s["paused"]:
+            return "公司已暂停"
+        if self.phase() != "open":
+            return "午休或非工作时间；可在策略中手动开门"
+        if self.usage_today()["calls"] >= p["daily_limit"]:
+            return "公司每日调用额度已用尽"
+        hour = local.strftime("%Y-%m-%dT%H%z")
+        if s["usage"]["hours"].get(hour, 0) >= p["hourly_limit"]:
+            return "公司每小时调用额度已用尽"
+        if job.get("kind") == "meeting" and self.usage_today().get("meetings", 0) >= p["meeting_limit"]:
+            return "会议每日调用额度已用尽"
+        return ""
+
+    def reserve(self, job, person):
+        reason = self.gate(job)
+        if reason:
+            raise ValueError(reason)
+        p = self.state["policy"]; usage = self.state["usage"]; local = self.local_time()
+        day, hour = local.strftime("%Y-%m-%d"), local.strftime("%Y-%m-%dT%H%z")
+        current = usage["days"].setdefault(day, {"calls": 0, "employees": {}, "meetings": 0})
+        count = current["employees"].get(person["id"], 0)
+        if count >= p["employee_limit"]:
+            raise ValueError("该员工每日调用额度已用尽")
+        current["calls"] += 1
+        current["employees"][person["id"]] = count + 1
+        current["meetings"] += int(job.get("kind") == "meeting")
+        usage["hours"][hour] = usage["hours"].get(hour, 0) + 1
+        usage["days"] = dict(sorted(usage["days"].items())[-32:])
+        usage["hours"] = dict(sorted(usage["hours"].items())[-72:])
+        job.update(status="running", active_employee=person["id"], reason="")
+        self.state["life"].pop(person["id"], None)
+        self.activity(f"{person['name']}开始处理：{job['title']}", "model", person["id"])
+        self.persist()  # Persist the reservation before any external request.
+
+    def employee(self, raw):
+        if not isinstance(raw, dict):
+            raise ValueError("员工格式不正确")
+        person_id = raw.get("id") or uid(); seat = raw.get("seat_id")
+        if not isinstance(person_id, str) or not ID.fullmatch(person_id) or seat not in SEATS:
+            raise ValueError("员工或工位编号无效")
+        others = [p for p in self.state["employees"] if p["id"] != person_id]
+        if any(p["seat_id"] == seat for p in others) or len(others) >= len(SEATS):
+            raise ValueError(f"这个工位已被占用，最多容纳 {len(SEATS)} 位员工")
+        if any(j["status"] == "running" and (j.get("employee_id") == person_id or person_id in j.get("roles", {}).values()) for j in self.jobs()):
+            raise ValueError("员工正在执行模型步骤，请完成后修改资料")
+        color = raw.get("color", "#ee9d68")
+        if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+            raise ValueError("角色颜色需要六位十六进制颜色")
+        person = {"id": person_id, "name": text(raw.get("name"), 24, "新同事"),
+                  "title": text(raw.get("title"), 24, "员工"), "seat_id": seat, "color": color,
+                  "provider_id": text(raw.get("provider_id"), 160), "bot_id": text(raw.get("bot_id"), 160),
+                  "personality": text(raw.get("personality"), 600),
+                  "department": text(raw.get("department"), 40, "工作室")}
+        self.state["employees"] = others + [person]
+        return person
+
+    def person(self, person_id):
+        person = next((p for p in self.state["employees"] if p["id"] == person_id), None)
+        if not person:
+            raise ValueError("员工不存在")
+        return person
+
+    def new_task(self, raw, parent=""):
+        if len(self.state["tasks"]) >= 100:
+            raise ValueError("任务档案已达到 100 条，请导出并删除旧档案")
+        person = self.person(raw.get("employee_id"))
+        title = text(raw.get("title"), 1000)
+        if not title:
+            raise ValueError("请输入任务目标")
+        job = {"id": uid(), "title": title, "employee_id": person["id"],
+               "kind": "plan" if raw.get("kind") == "plan" else "task", "parent_id": parent,
+               "status": "queued", "reason": "", "created_at": stamp(),
+               "output": "", "history": [], "feedback": "", "attempts": 0}
+        self.state["tasks"].append(job)
+        self.activity(f"BOSS 派发任务：{title[:80]}", "boss")
+        return job
+
+    def scene_snapshot(self):
+        return copy.deepcopy({k: self.state[k] for k in ("theme_id", "layout", "decorations")})
+
+    def scene_edit(self, data):
+        if not isinstance(data, dict):
+            raise ValueError("布局文件格式无效")
+        theme = data.get("theme_id", self.state["theme_id"])
+        if theme not in [t["id"] for t in load_themes(self.theme_dir)]:
+            raise ValueError("主题尚未安装")
+        layout = data.get("layout", self.state["layout"])
+        # 接受旧版导出的 8 工位布局，并在不覆盖已有坐标的前提下补齐。
+        layout = complete_layout(layout)
+        coords = []
+        for value in layout.values():
+            if not isinstance(value, dict):
+                raise ValueError("工位位置格式错误")
+            x, y = value.get("x"), value.get("y")
+            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (x, y)) or not (0 <= x <= 78 and 0 <= y <= 65):
+                raise ValueError("工位超出办公区范围")
+            if any(abs(x - a) < 9 and abs(y - b) < 11 for a, b in coords):
+                raise ValueError("工位相互重叠，请留出空间")
+            coords.append((x, y))
+        decorations = data.get("decorations", self.state["decorations"])
+        if not isinstance(decorations, dict) or any(k not in SEATS or not isinstance(v, str) or v not in DECOS for k, v in decorations.items()):
+            raise ValueError("未知装饰或工位")
+        self.state["scene_undo"].append(self.scene_snapshot()); del self.state["scene_undo"][:-20]
+        self.state["scene_redo"] = []
+        self.state.update(theme_id=theme, layout=copy.deepcopy(layout), decorations=copy.deepcopy(decorations))
+
+    def configure(self, raw):
+        p = self.state["policy"]
+        for key in ("start", "end", "lunch_start", "lunch_end"):
+            if key in raw:
+                if not isinstance(raw[key], str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", raw[key]):
+                    raise ValueError("工作时间格式应为 HH:MM")
+                p[key] = raw[key]
+        if p["start"] == p["end"] or p["lunch_start"] > p["lunch_end"]:
+            raise ValueError("上下班时间不能相同，午休开始不能晚于结束")
+        if "timezone" in raw:
+            try:
+                ZoneInfo(raw["timezone"])
+            except (ZoneInfoNotFoundError, ValueError, TypeError):
+                raise ValueError("无效的 IANA 时区") from None
+            p["timezone"] = raw["timezone"]
+        if "weekdays" in raw:
+            if not isinstance(raw["weekdays"], list) or len(raw["weekdays"]) > 7:
+                raise ValueError("工作日格式无效")
+            p["weekdays"] = sorted(set(integer(v, 0, 6) for v in raw["weekdays"]))
+        for key, bounds in {"daily_limit": (0, 1000), "hourly_limit": (0, 100), "employee_limit": (0, 1000), "meeting_limit": (0, 1000), "max_tokens": (128, 4096), "timeout": (15, 300), "event_limit": (0, 200)}.items():
+            if key in raw:
+                p[key] = integer(raw[key], *bounds)
+        if "intensity" in raw:
+            if raw["intensity"] not in ("relaxed", "normal", "busy"):
+                raise ValueError("未知工作强度")
+            p["intensity"] = raw["intensity"]
+
+    def chairman_scene(self, scene):
+        """返回一个有效董事长场景及其楼层和逻辑坐标。"""
+        scene = CHAIRMAN_SCENE_ALIASES.get(text(scene, 64), text(scene, 64))
+        if scene not in CHAIRMAN_SCENES:
+            raise ValueError("董事长目标场景不存在")
+        item = CHAIRMAN_SCENES[scene]
+        return {"scene": scene, "floor": item["floor"], "position": copy.deepcopy(item["position"])}
+
+    def chairman_move(self, scene, command=""):
+        target = self.chairman_scene(scene)
+        chairman = self.state.setdefault("chairman", default_chairman())
+        current_floor = chairman.get("floor", target["floor"])
+        travel_seconds = 3 + abs(target["floor"] - current_floor) * 2.5
+        chairman.update(target, status="walking", current_task=command or f"前往{scene}",
+                        updated_at=stamp(), move_until=now().timestamp() + travel_seconds)
+        return chairman
+
+    def chairman_instruction(self, command, target_scene=""):
+        command = text(command, 1000)
+        if not command:
+            raise ValueError("请输入董事长要说的话或要执行的指令")
+        chairman = self.state.setdefault("chairman", default_chairman())
+        if target_scene:
+            self.chairman_move(target_scene, command)
+            chairman = self.state["chairman"]
+        else:
+            chairman.update(status="speaking", current_task=command, updated_at=stamp())
+        chairman["speech"] = command
+        chairman["speech_until"] = now().timestamp() + 12
+        chairman["updated_at"] = stamp()
+        self.activity(f"虚拟董事长：{command[:120]}", "chairman", "chairman")
+        return chairman
+
+    def apply(self, payload):
+        if not isinstance(payload, dict) or not isinstance(payload.get("data", {}), dict):
+            raise ValueError("请求必须是 JSON 对象")
+        request_id = payload.get("request_id")
+        if not isinstance(request_id, str) or not ID.fullmatch(request_id):
+            raise ValueError("请求缺少有效的唯一编号")
+        if request_id in self.state["requests"]:
+            return
+        if payload.get("revision") != self.state["revision"]:
+            raise ValueError("办公室已更新，请刷新后再操作")
+        original = copy.deepcopy(self.state)
+        try:
+            self._apply(payload.get("action"), payload.get("data", {}))
+            self.state["requests"].append(request_id); del self.state["requests"][:-256]
+            self.persist()
+        except Exception:
+            self.state = original
+            raise
+
+    def _apply(self, action, data):
+        s = self.state
+        if action == "settings":
+            if "company_name" in data:
+                s["company_name"] = text(data["company_name"], 40, "小小机器人公司")
+            for key in ("paused", "random_events", "reduced_motion"):
+                if key in data:
+                    if not isinstance(data[key], bool):
+                        raise ValueError("开关值必须是布尔值")
+                    s[key] = data[key]
+            for key, choices in {"mode": ("auto", "open", "closed"), "ambience": ("quiet", "natural", "lively")}.items():
+                if key in data:
+                    if data[key] not in choices:
+                        raise ValueError("未知模式")
+                    s[key] = data[key]
+            if "policy" in data:
+                if not isinstance(data["policy"], dict):
+                    raise ValueError("策略格式错误")
+                self.configure(data["policy"])
+        elif action == "employee":
+            person = self.employee(data)
+            self.activity(f"BOSS 更新了 {person['name']} 的岗位与工位", "boss")
+        elif action == "remove_employee":
+            person = self.person(data.get("id"))
+            if any(j["status"] in LIVE | {"failed", "review", "plan_review"} and (j.get("employee_id") == person["id"] or person["id"] in j.get("roles", {}).values()) for j in self.jobs()):
+                raise ValueError("员工有未结束的工作，请先完成、交接或取消")
+            s["employees"].remove(person)
+            s.get("patrols", {}).pop(person["id"], None)
+        elif action == "instruction":
+            person = self.person(data.get("employee_id"))
+            title = text(data.get("title"), 1000)
+            if not title:
+                raise ValueError("请输入要交办的指令")
+            if re.search(r"结束巡查|停止巡查|结束巡视|停止巡视|结束巡逻|停止巡逻", title):
+                if not s.setdefault("patrols", {}).pop(person["id"], None):
+                    raise ValueError(f"{person['name']} 当前没有巡查任务")
+                self.activity(f"BOSS 叫停了 {person['name']} 的巡查", "boss", person["id"])
+            else:
+                if re.search(r"巡查|巡视|巡检|巡逻|巡一圈|检查一下公司", title):
+                    s.setdefault("patrols", {})[person["id"]] = {
+                        "scene_route": ["open", "meeting", "lounge", "open"],
+                        "route_started_at": stamp(), "route_loop_seconds": 48,
+                    }
+                    self.activity(f"{person['name']}开始巡查公司，镜头可跟随并自动切换场景", "life", person["id"])
+                else:
+                    self.new_task({"employee_id": person["id"], "title": title})
+        elif action == "chairman_instruction":
+            self.chairman_instruction(data.get("command"), data.get("target_scene", ""))
+        elif action == "chairman_move":
+            target = data.get("scene")
+            if not target and data.get("floor") is not None:
+                floor = integer(data.get("floor"), 0, 3)
+                target = next((key for key, value in CHAIRMAN_SCENES.items() if value["floor"] == floor), "")
+            chairman = self.chairman_move(target)
+            chairman["speech"] = f"我现在前往{target}。"
+            chairman["speech_until"] = now().timestamp() + 8
+            self.activity(f"虚拟董事长移动到 {target}", "chairman", "chairman")
+        elif action == "chairman":
+            op = data.get("op")
+            if op == "move":
+                target = data.get("scene_id") or data.get("scene")
+                chairman = self.chairman_move(target)
+                chairman["speech"] = f"我现在前往{chairman['scene']}。"
+                chairman["speech_until"] = now().timestamp() + 8
+                self.activity(f"虚拟董事长移动到 {chairman['scene']}", "chairman", "chairman")
+            elif op == "say":
+                self.chairman_instruction(data.get("text") or data.get("command"), data.get("scene_id") or data.get("target_scene") or "")
+            else:
+                raise ValueError("董事长操作只支持移动或发言")
+        elif action == "scene":
+            self.scene_edit(data)
+            self.activity("BOSS 更新了办公室装修，可撤销", "boss")
+        elif action in ("undo", "redo"):
+            source, target = ("scene_undo", "scene_redo") if action == "undo" else ("scene_redo", "scene_undo")
+            if not s[source]:
+                raise ValueError("没有可以恢复的装修记录")
+            s[target].append(self.scene_snapshot()); s.update(s[source].pop())
+            self.activity("BOSS 撤销/恢复了装修", "boss")
+        elif action == "boss":
+            command = text(data.get("command"), 500)
+            if re.search("春节|过年|新春", command):
+                self.scene_edit({"theme_id": "spring_festival", "decorations": {seat: "lantern" for seat in SEATS}})
+            elif "整理工位" in command:
+                self.scene_edit({"decorations": {}})
+            else:
+                raise ValueError("装修模板支持“迎接春节”或“整理工位”；其他目标请使用任务或主管拆解入口")
+            self.activity(f"BOSS：{command}；已按本地装修模板完成，可撤销", "boss")
+        elif action == "task":
+            self.new_task(data)
+        elif action == "meeting":
+            if len(s["meetings"]) >= 50:
+                raise ValueError("会议档案已达 50 条，请导出并删除旧档案")
+            roles = data.get("roles")
+            if not isinstance(roles, dict) or set(roles) != {"pro", "con", "judge"}:
+                raise ValueError("请指定正方、反方和裁判")
+            for person_id in roles.values():
+                self.person(person_id)
+            if len(set(roles.values())) != 3:
+                raise ValueError("正方、反方、裁判需要三位不同员工")
+            title = text(data.get("title"), 500)
+            if not title:
+                raise ValueError("请输入辩题")
+            s["meetings"].append({"id": uid(), "kind": "meeting", "title": title, "roles": roles,
+                                  "rounds": integer(data.get("rounds", 2), 1, 4), "transcript": [],
+                                  "status": "queued", "reason": "", "output": "", "attempts": 0, "created_at": stamp()})
+            self.activity(f"BOSS 召集辩论：{title[:80]}", "boss")
+        elif action == "job":
+            job = next((j for j in self.jobs() if j["id"] == data.get("id")), None)
+            if job is None:
+                raise ValueError("任务不存在")
+            op = data.get("op")
+            if op == "cancel" and job["status"] != "done":
+                job.update(status="cancelled", reason="BOSS 已取消；已发出的调用可能仍计费")
+            elif op == "retry" and job["status"] in {"failed", "interrupted", "blocked"}:
+                if job["attempts"] >= 20:
+                    raise ValueError("此任务已达到 20 次步骤尝试上限")
+                job.update(status="queued", reason="")
+            elif op == "accept" and job["status"] == "review":
+                job["status"] = "done"
+            elif op == "rework" and job["kind"] == "task" and job["status"] == "review":
+                feedback = text(data.get("feedback"), 1000)
+                if not feedback or len(job["history"]) >= 5:
+                    raise ValueError("请输入返工意见，最多返工 5 次")
+                job["history"].append({"output": job["output"], "feedback": feedback, "time": stamp()})
+                job.update(feedback=feedback, status="queued")
+            elif op == "dispatch" and job["status"] == "plan_review":
+                for step in job["plan"]:
+                    self.new_task(step, job["id"])
+                job["status"] = "done"
+            elif op == "handover" and job["kind"] != "meeting" and job["status"] in {"queued", "blocked", "failed", "interrupted"}:
+                job["employee_id"] = self.person(data.get("employee_id"))["id"]
+                job.update(status="queued", reason="")
+            elif op == "delete" and job["status"] in {"done", "cancelled", "failed"}:
+                s["meetings" if job["kind"] == "meeting" else "tasks"].remove(job)
+            else:
+                raise ValueError("当前状态不支持该操作")
+            self.activity(f"BOSS 更新任务：{job['title'][:60]}（{op}）", "boss")
+        elif action in ("event", "coffee"):
+            self.life_event(manual=True, coffee=action == "coffee")
+        else:
+            raise ValueError("未知操作")
+
+    def life_event(self, manual=False, coffee=False):
+        s = self.state; current = now().timestamp(); phase = self.phase()
+        if phase != "open" or s["paused"]:
+            if manual:
+                raise ValueError("公司未开门或已暂停")
+            return False
+        day = self.local_time().strftime("%Y-%m-%d")
+        if s["event_day"] != day:
+            s.update(event_day=day, event_count=0)
+        if s["event_count"] >= s["policy"]["event_limit"] or current < s["next_event"]:
+            if manual:
+                raise ValueError("日常事件正在冷却或已达到今日上限")
+            return False
+        if not manual and (not s["random_events"] or s["ambience"] == "quiet"):
+            return False
+        active = {j.get("active_employee") for j in self.jobs() if j["status"] == "running"}
+        people = [p for p in s["employees"] if p["id"] not in active and p["id"] not in s["life"]]
+        if not people:
+            return False
+        p = secrets.choice(people); status, message = EVENTS[0] if coffee else secrets.choice(EVENTS)
+        s["life"][p["id"]] = {"status": status, "text": message, "until": current + 18}
+        self.activity(f"{p['name']}{message}。", "life", p["id"])
+        s["event_count"] += 1
+        interval = {"relaxed": 90, "normal": 180, "busy": 600}[s["policy"]["intensity"]]
+        s["next_event"] = current + interval
+        return True
+
+    def tick(self):
+        changed = False; current = now().timestamp(); s = self.state
+        for person_id in list(s["life"]):
+            if s["life"][person_id]["until"] <= current:
+                del s["life"][person_id]; changed = True
+        phase = self.phase()
+        if s["phase"] != phase:
+            s["phase"] = phase; changed = True
+            self.activity({"open": "公司开门，同事到岗，电脑与灯光开启", "closed": "进入下班时段；正在执行的步骤结束后离场关灯", "lunch": "午休开始；当前步骤结束后暂停新调用"}[phase])
+        if self.life_event():
+            changed = True
+        if changed:
+            self.persist()
+
+    def view(self):
+        result = copy.deepcopy(self.state); phase = self.phase(); running = [j for j in self.jobs() if j["status"] == "running"]
+        result["office_open"] = phase != "closed" or bool(running)
+        result["lights_on"] = result["office_open"]; result["phase"] = phase
+        result["usage_today"] = self.usage_today(); result["warning"] = self.load_warning
+        for person in result["employees"]:
+            active = next((j for j in running if j.get("active_employee") == person["id"]), None)
+            meeting = next((j for j in running if person["id"] in j.get("roles", {}).values()), None)
+            life = self.state["life"].get(person["id"], {})
+            patrol = self.state.get("patrols", {}).get(person["id"], {})
+            person["status"] = ("meeting" if active and active["kind"] == "meeting" else "thinking") if active else "meeting" if meeting else "patrol" if patrol and phase != "closed" else "off" if phase == "closed" else "break" if phase == "lunch" else life.get("status", "idle")
+            person["current_task"] = active["title"] if active else "巡查公司" if patrol else life.get("text", "等待 BOSS 安排")
+            if patrol:
+                person.update(patrol)
+        # 董事长是独立于员工编制的特殊角色，可被跟随、移动和发言。
+        chairman = result.setdefault("chairman", default_chairman())
+        current = now().timestamp()
+        if chairman.get("speech_until", 0) <= current:
+            chairman["speech"] = ""
+            if chairman.get("status") == "speaking":
+                chairman["status"] = "idle"
+        if chairman.get("move_until", 0) <= current and chairman.get("status") == "walking":
+            chairman["status"] = "idle"
+        result["actors"] = [*copy.deepcopy(result["employees"]), copy.deepcopy(chairman)]
+        for key in ("requests", "usage", "life", "scene_undo", "scene_redo", "patrols"):
+            result.pop(key, None)
+        result["can_undo"] = bool(self.state["scene_undo"]); result["can_redo"] = bool(self.state["scene_redo"])
+        for job in result["tasks"] + result["meetings"]:
+            if job["status"] == "queued":
+                job["reason"] = self.gate(job)
+        return result

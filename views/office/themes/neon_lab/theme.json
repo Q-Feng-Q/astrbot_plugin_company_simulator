@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "neon_lab",
+  "name": "霓虹实验室",
+  "description": "深色夜景、蓝紫灯光和未来感设备。",
+  "style": "neon",
+  "palette": {
+    "page_bg": "#171923",
+    "surface": "#242735",
+    "ink": "#f1efff",
+    "muted": "#aaa9c3",
+    "accent": "#9b83ff",
+    "accent_soft": "#37314f",
+    "wall": "#343246",
+    "floor": "#242535",
+    "floor_line": "#393a54",
+    "desk": "#595174",
+    "desk_edge": "#a18cff",
+    "plant": "#65d3ad",
+    "lamp": "#70e5ff",
+    "window": "#293a60",
+    "shadow": "#08091288"
+  }
+}

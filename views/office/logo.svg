@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="机器人公司">
+  <defs><linearGradient id="bg" x2="1" y2="1"><stop stop-color="#fff2db"/><stop offset="1" stop-color="#e8cdb4"/></linearGradient><linearGradient id="desk" x2="0" y2="1"><stop stop-color="#cf956b"/><stop offset="1" stop-color="#a36949"/></linearGradient></defs>
+  <rect x="6" y="6" width="244" height="244" rx="56" fill="url(#bg)"/>
+  <path d="M34 82 128 32 222 82v111l-94 39-94-39Z" fill="#fffaf0"/>
+  <path d="m34 149 94 42 94-42v44l-94 39-94-39Z" fill="#dec4a0"/>
+  <rect x="159" y="78" width="39" height="39" rx="5" fill="#b0d7d1" stroke="#d9c5a8" stroke-width="6"/>
+  <path d="M179 79v37m-18-18h35" stroke="#fff7e9" stroke-width="3"/>
+  <ellipse cx="113" cy="192" rx="58" ry="14" fill="#795844" opacity=".16"/>
+  <rect x="61" y="140" width="107" height="20" rx="7" fill="url(#desk)"/>
+  <path d="M73 159v29m82-29v29" stroke="#865c45" stroke-width="8" stroke-linecap="round"/>
+  <rect x="76" y="103" width="56" height="39" rx="6" fill="#536c66"/>
+  <rect x="82" y="109" width="44" height="25" rx="3" fill="#9dd1c3"/>
+  <path d="m90 121 5 4 8-9m5 5h10" fill="none" stroke="#f8ffed" stroke-width="3" stroke-linecap="round"/>
+  <rect x="99" y="139" width="20" height="4" rx="2" fill="#536c66"/>
+  <rect x="118" y="157" width="43" height="39" rx="14" fill="#df936e"/>
+  <rect x="114" y="128" width="51" height="38" rx="15" fill="#eee9de" stroke="#e0d8c7" stroke-width="2"/>
+  <rect x="121" y="137" width="37" height="21" rx="9" fill="#536c66"/>
+  <circle cx="131" cy="147" r="3" fill="#b7ead3"/><circle cx="149" cy="147" r="3" fill="#b7ead3"/>
+  <path d="M139 129v-8" stroke="#7c8475" stroke-width="3"/><circle cx="139" cy="119" r="4" fill="#e6af58"/>
+  <path d="M124 194v10m30-10v10" stroke="#536c66" stroke-width="7" stroke-linecap="round"/>
+  <path d="M186 172v-32m0 15q-22-9-15-24 20 1 15 24m0-7q20-9 14-23-19 2-14 23" fill="#7ba58a" stroke="#638b72" stroke-width="3"/>
+  <path d="M174 168h25l-4 25h-17Z" fill="#ca8665"/>
+  <path d="m65 54 3 8 8 3-8 3-3 8-3-8-8-3 8-3Z" fill="#dea45f"/>
+</svg>

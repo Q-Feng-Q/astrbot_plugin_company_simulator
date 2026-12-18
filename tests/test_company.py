@@ -1,0 +1,222 @@
+import asyncio
+import copy
+import importlib
+import json
+import logging
+import sys
+import tempfile
+import types
+import unittest
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+from astrbot_plugin_company_simulator.core import Company, SEATS, default_building, load_themes, uid
+
+
+class CoreTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / 'company.json'
+        self.company = Company(self.path, ROOT / 'views/office/themes')
+        self.company.state['mode'] = 'open'
+
+    def apply(self, action, data=None):
+        self.company.apply({'action':action,'data':data or {},'request_id':uid(),'revision':self.company.state['revision']})
+
+    def task(self):
+        self.apply('task', {'title':'编写方案','employee_id':'employee-1'})
+        return self.company.state['tasks'][-1]
+
+    def test_dedup_and_stale_write(self):
+        payload = {'action':'task','data':{'title':'唯一任务','employee_id':'employee-1'},'request_id':uid(),'revision':self.company.state['revision']}
+        self.company.apply(payload); self.company.apply(payload)
+        self.assertEqual(len(self.company.state['tasks']),1)
+        payload['request_id'] = uid()
+        with self.assertRaises(ValueError): self.company.apply(payload)
+        self.assertEqual(len(self.company.state['tasks']),1)
+
+    def test_malformed_and_transaction_rollback(self):
+        for action, data in [('scene',{'decorations':{'desk-1':[]}}),('settings',{'ambience':[]}),('settings',{'company_name':'不应保存','policy':{'daily_limit':-1}}),('scene',{'layout':[]}),('settings',{'paused':'false'})]:
+            before=copy.deepcopy(self.company.state)
+            with self.assertRaises(ValueError): self.apply(action,data)
+            self.assertEqual(self.company.state,before)
+
+    def test_layout_undo_theme_preserves_people(self):
+        original=copy.deepcopy(self.company.state)
+        self.apply('boss',{'command':'布置公司迎接春节'})
+        self.assertEqual(self.company.state['theme_id'],'spring_festival')
+        self.assertEqual(self.company.state['employees'],original['employees'])
+        self.apply('undo'); self.assertEqual(self.company.state['decorations'],original['decorations'])
+        self.apply('redo'); self.assertEqual(self.company.state['theme_id'],'spring_festival')
+        layout=copy.deepcopy(original['layout']); layout['desk-2']=layout['desk-1']
+        with self.assertRaises(ValueError): self.apply('scene',{'layout':layout})
+
+    def test_building_and_director_presets(self):
+        building=self.company.state['building']
+        self.assertEqual(len(building['floors']),3)
+        rooms=[room for floor in building['floors'] for room in floor['rooms']]
+        self.assertEqual(next(room['capacity'] for room in rooms if room['id']=='public-office'),28)
+        self.assertEqual(next(room['capacity'] for room in rooms if room['id']=='meeting-room'),12)
+        self.assertEqual(building['outdoor']['id'],'parking')
+        self.apply('chairman_instruction',{'command':'大家好，今天辛苦了','target_scene':'f1-meeting'})
+        chairman=self.company.view()['chairman']
+        self.assertEqual(chairman['scene'],'meeting-room')
+        self.assertEqual(chairman['speech'],'大家好，今天辛苦了')
+        self.assertEqual(chairman['floor'],1)
+        self.apply('chairman_move',{'floor':0})
+        self.assertEqual(self.company.state['chairman']['scene'],'parking')
+        self.assertTrue(any(actor['id']=='chairman' for actor in self.company.view()['actors']))
+
+    def test_legacy_layout_migration_and_import(self):
+        raw=copy.deepcopy(self.company.state)
+        raw['schema_version']=2
+        raw['layout']={seat:pos for seat,pos in raw['layout'].items() if seat in SEATS[:8]}
+        self.path.write_text(json.dumps(raw),encoding='utf-8')
+        recovered=Company(self.path,self.company.theme_dir)
+        self.assertEqual(set(recovered.state['layout']),set(SEATS))
+        self.apply('scene',{'layout':{seat:pos for seat,pos in recovered.state['layout'].items() if seat in SEATS[:8]}})
+        self.assertEqual(set(self.company.state['layout']),set(SEATS))
+
+    def test_employee_robot_id_and_old_record_migration(self):
+        person = copy.deepcopy(self.company.state['employees'][0])
+        person['bot_id'] = 'platform-a'
+        person['provider_id'] = 'model-a'
+        self.company.employee({**person, 'seat_id':'desk-1'})
+        self.assertEqual(self.company.person('employee-1')['bot_id'], 'platform-a')
+        raw = copy.deepcopy(self.company.state)
+        for employee in raw['employees']:
+            employee.pop('bot_id', None)
+        self.path.write_text(json.dumps(raw), encoding='utf-8')
+        recovered = Company(self.path, self.company.theme_dir)
+        self.assertTrue(all(employee['bot_id'] == '' for employee in recovered.state['employees']))
+
+    def test_budget_reservation_and_restart(self):
+        self.apply('settings',{'policy':{'daily_limit':1}})
+        job=self.task(); self.company.reserve(job,self.company.person('employee-1'))
+        self.assertEqual(self.company.usage_today()['calls'],1)
+        self.assertTrue(self.company.gate(job))
+        recovered=Company(self.path,self.company.theme_dir)
+        self.assertEqual(recovered.state['tasks'][0]['status'],'interrupted')
+        self.assertEqual(recovered.usage_today()['calls'],1)
+
+    def test_overnight_weekday(self):
+        self.company.state['mode']='auto'
+        self.company.configure({'start':'22:00','end':'06:00','weekdays':[0],'timezone':'Asia/Shanghai'})
+        self.assertEqual(self.company.phase(datetime(2026,12,14,17,tzinfo=timezone.utc)),'open')
+        self.assertEqual(self.company.phase(datetime(2026,12,15,17,tzinfo=timezone.utc)),'closed')
+
+    def test_plan_dispatch_is_once(self):
+        job=self.task(); job.update(kind='plan',status='plan_review',plan=[{'title':'子任务','employee_id':'employee-2'}])
+        self.apply('job',{'id':job['id'],'op':'dispatch'})
+        self.assertEqual(len(self.company.state['tasks']),2)
+        with self.assertRaises(ValueError): self.apply('job',{'id':job['id'],'op':'dispatch'})
+
+    def test_life_events_never_reserve_model_budget(self):
+        self.apply('event')
+        self.assertEqual(self.company.usage_today()['calls'],0)
+        with self.assertRaises(ValueError): self.apply('event')
+        self.company.state['next_event']=0
+        self.company.state['random_events']=False
+        self.assertFalse(self.company.life_event())
+
+    def test_all_themes_and_alpha_colors(self):
+        themes=load_themes(self.company.theme_dir)
+        self.assertEqual(len(themes),4)
+        self.assertTrue(all('shadow' in t['palette'] for t in themes))
+
+    def test_corrupt_file_is_preserved(self):
+        self.path.write_text('invalid',encoding='utf-8')
+        recovered=Company(self.path,self.company.theme_dir)
+        self.assertTrue(recovered.load_warning)
+        self.assertTrue(list(self.path.parent.glob('company_state.invalid-*.json')))
+
+
+def load_plugin():
+    for name in ('astrbot','astrbot.api','astrbot.api.event','astrbot.api.star','astrbot.api.web','astrbot.core','astrbot.core.utils','astrbot.core.utils.astrbot_path'):
+        sys.modules[name]=types.ModuleType(name)
+    sys.modules['astrbot.api'].logger=logging.getLogger('test')
+    sys.modules['astrbot.api.event'].AstrMessageEvent=object
+    sys.modules['astrbot.api.event'].filter=types.SimpleNamespace(command=lambda *_:lambda fn:fn)
+    class Star:
+        def __init__(self, context): self.context=context
+    sys.modules['astrbot.api.star'].Star=Star
+    sys.modules['astrbot.api.star'].Context=object
+    sys.modules['astrbot.api.star'].register=lambda *_:lambda cls:cls
+    sys.modules['astrbot.api.web'].request=object()
+    sys.modules['astrbot.api.web'].json_response=lambda value,**_:value
+    sys.modules['astrbot.core.utils.astrbot_path'].get_astrbot_data_path=lambda:'.'
+    return importlib.import_module('astrbot_plugin_company_simulator.main').CompanySimulatorPlugin
+
+
+class Provider:
+    def __init__(self, answer='可验收的成果'): self.calls=[]; self.answer=answer; self.wait=None
+    async def text_chat(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.wait: await self.wait.wait()
+        return types.SimpleNamespace(completion_text=self.answer)
+
+
+class WorkerTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.temp=tempfile.TemporaryDirectory(); self.addCleanup(self.temp.cleanup)
+        self.provider=Provider()
+        self.plugin=load_plugin()(types.SimpleNamespace(get_provider_by_id=lambda _:self.provider))
+        self.plugin.company=Company(Path(self.temp.name)/'state.json',ROOT/'views/office/themes')
+        self.c=self.plugin.company; self.c.state['mode']='open'
+        for p in self.c.state['employees']: p['provider_id']='test'
+
+    def task(self,kind='task'):
+        return self.c.new_task({'title':'目标','employee_id':'employee-1','kind':kind})
+
+    async def test_task_review_and_output_limit(self):
+        job=self.task(); await self.plugin.execute(job['id'])
+        self.assertEqual(job['status'],'review'); self.assertEqual(len(self.provider.calls),1)
+        self.assertEqual(self.provider.calls[0]['max_tokens'],800)
+
+    async def test_no_calls_outside_schedule_or_when_paused(self):
+        job=self.task(); self.c.state['mode']='closed'; await self.plugin.execute(job['id'])
+        self.c.state['mode']='open'; self.c.state['paused']=True; await self.plugin.execute(job['id'])
+        self.assertEqual(self.provider.calls,[])
+
+    async def test_meeting_has_pro_con_judge_and_resume(self):
+        self.c._apply('meeting',{'title':'议题','rounds':1,'roles':{'pro':'employee-1','con':'employee-2','judge':'employee-3'}})
+        job=self.c.state['meetings'][0]
+        for _ in range(3): await self.plugin.execute(job['id'])
+        self.assertEqual([t['role'] for t in job['transcript']],['pro','con','judge'])
+        self.assertEqual(job['status'],'review'); self.assertEqual(self.c.usage_today()['calls'],3)
+        await self.plugin.execute(job['id']); self.assertEqual(len(self.provider.calls),3)
+
+    async def test_plan_waits_for_boss(self):
+        self.provider.answer=json.dumps({'tasks':[{'title':'写文案','employee_id':'employee-2'}]})
+        job=self.task('plan'); await self.plugin.execute(job['id'])
+        self.assertEqual(job['status'],'plan_review'); self.assertEqual(len(self.c.state['tasks']),1)
+
+    async def test_concurrent_jobs_respect_hard_budget(self):
+        self.c.state['policy']['daily_limit']=1
+        a=self.task(); b=self.c.new_task({'title':'另一个','employee_id':'employee-2'})
+        await asyncio.gather(self.plugin.execute(a['id']),self.plugin.execute(b['id']))
+        self.assertEqual(len(self.provider.calls),1)
+
+    async def test_cancel_does_not_publish_result(self):
+        self.provider.wait=asyncio.Event(); job=self.task(); worker=asyncio.create_task(self.plugin.execute(job['id']))
+        while not self.provider.calls: await asyncio.sleep(0)
+        job['status']='cancelled'; self.provider.wait.set(); await worker
+        self.assertEqual(job['output'],''); self.assertEqual(job['status'],'cancelled')
+
+    async def test_missing_provider_blocks_without_charge(self):
+        self.c.state['employees'][0]['provider_id']=''
+        job=self.task(); await self.plugin.execute(job['id'])
+        self.assertEqual(job['status'],'blocked'); self.assertEqual(self.c.usage_today()['calls'],0)
+
+    async def test_platform_bot_options_use_instance_ids(self):
+        class Instance:
+            config = {'id':'bot-instance-1','platform':'OneBot V11','name':'客服机器人'}
+            def meta(self): return types.SimpleNamespace(id='aiocqhttp', name='OneBot V11')
+        manager = types.SimpleNamespace(get_insts=lambda:[Instance()])
+        self.plugin.context.platform_manager = manager
+        self.assertEqual(self.plugin.bot_options(), [{'id':'bot-instance-1','name':'客服机器人'}])
+
+if __name__ == '__main__': unittest.main()

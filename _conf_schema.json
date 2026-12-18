@@ -1,0 +1,8 @@
+{
+  "timezone": {
+    "description": "首次创建公司的时区",
+    "type": "string",
+    "default": "Asia/Shanghai",
+    "hint": "仅用于新公司；创建后请在机器人公司页面的工作策略中调整时区、排班和额度。"
+  }
+}

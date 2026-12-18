@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "spring_festival",
+  "name": "春节团圆季",
+  "description": "喜庆红金、窗花和暖融融的年节办公室。",
+  "style": "festival",
+  "palette": {
+    "page_bg": "#f7eee8",
+    "surface": "#fffaf4",
+    "ink": "#4c3733",
+    "muted": "#9e7d70",
+    "accent": "#c9473d",
+    "accent_soft": "#f8e1d9",
+    "wall": "#fff5e9",
+    "floor": "#e6c9a5",
+    "floor_line": "#d8b789",
+    "desk": "#a9694d",
+    "desk_edge": "#744435",
+    "plant": "#62845e",
+    "lamp": "#f0bf4e",
+    "window": "#f5d5bc",
+    "shadow": "#6940272a"
+  }
+}
