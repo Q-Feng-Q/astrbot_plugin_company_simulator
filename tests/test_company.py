@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent))
-from astrbot_plugin_company_simulator.core import Company, SEATS, default_building, load_themes, uid
+from astrbot_plugin_company_simulator.core import Company, SEATS, SEAT_ROOMS, default_building, default_layout, load_themes, uid
 
 
 class CoreTests(unittest.TestCase):
@@ -58,7 +58,13 @@ class CoreTests(unittest.TestCase):
         building=self.company.state['building']
         self.assertEqual(len(building['floors']),3)
         rooms=[room for floor in building['floors'] for room in floor['rooms']]
-        self.assertEqual(next(room['capacity'] for room in rooms if room['id']=='public-office'),28)
+        teams = [room for room in rooms if room["kind"] == "team-office"]
+        self.assertEqual([room["capacity"] for room in teams], [7, 7, 7, 7])
+        self.assertEqual([sum(r["kind"] == "team-office" for r in f["rooms"]) for f in building["floors"]], [2, 1, 1])
+        self.assertEqual(len(SEAT_ROOMS), 28)
+        for target, floor in (("f1-team-b", 1), ("f2-team-c", 2), ("f3-team-d", 3)):
+            self.apply("chairman", {"op":"move", "scene_id":target})
+            self.assertEqual(self.company.state["chairman"]["floor"], floor)
         self.assertEqual(next(room['capacity'] for room in rooms if room['id']=='meeting-room'),12)
         self.assertEqual(building['outdoor']['id'],'parking')
         self.apply('chairman_instruction',{'command':'大家好，今天辛苦了','target_scene':'f1-meeting'})
@@ -92,6 +98,31 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(reopened.state["building"]["outdoor"]["capacity"], 8)
         self.assertEqual(reopened.state["layout"], expected_layout)
         self.assertEqual(reopened.state["decorations"]["desk-12"], "book")
+
+    def test_upgrade_legacy_layout_preserves_offsets_and_history(self):
+        raw = copy.deepcopy(self.company.state)
+        raw.pop("layout_version")
+        old = {seat: {"x": [5, 17, 29, 41, 53, 65, 77][i % 7],
+                      "y": [8, 25, 42, 59][i // 7]} for i, seat in enumerate(SEATS)}
+        raw["scene_undo"] = [{"layout": copy.deepcopy(old), "theme_id":raw["theme_id"], "decorations":{}}]
+        raw["layout"] = old
+        raw["layout"]["desk-15"]["x"] += 2
+        raw["decorations"]["desk-15"] = "book"
+        self.path.write_text(json.dumps(raw), encoding="utf-8")
+        restored = Company(self.path, self.company.theme_dir)
+        self.assertEqual(restored.state["layout"]["desk-15"], {"x":11,"y":16})
+        self.assertEqual(restored.state["scene_undo"][0]["layout"], default_layout())
+        self.assertEqual(restored.state["decorations"]["desk-15"], "book")
+        self.assertEqual(restored.state["employees"], raw["employees"])
+        self.assertEqual(Company(self.path, self.company.theme_dir).state["layout"], restored.state["layout"])
+
+    def test_layout_overlap_is_local_to_each_team_office(self):
+        layout = copy.deepcopy(self.company.state["layout"])
+        self.assertEqual(layout["desk-1"], layout["desk-8"])
+        self.apply("scene", {"layout":layout, "layout_version":2})
+        layout["desk-2"] = layout["desk-1"]
+        with self.assertRaises(ValueError):
+            self.apply("scene", {"layout":layout, "layout_version":2})
 
     def test_employee_robot_id_and_old_record_migration(self):
         person = copy.deepcopy(self.company.state['employees'][0])

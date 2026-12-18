@@ -4,15 +4,15 @@ import { readFile } from "node:fs/promises";
 
 // Load the browser ES module without changing the AstrBot plugin's package type.
 const source=await readFile(new URL("../views/office/office-layout.js",import.meta.url),"utf8");
-const { FLOOR_Y, ROOM_PLAN, scenePoint, campusWalkable, buildCampusFloor, seatWorld } =
+const { FLOOR_Y, ROOM_PLAN, TEAM_SCENES, scenePoint, campusWalkable, buildCampusFloor, seatWorld, seatScene, seatFacing } =
   await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
 const floor=(n)=>FLOOR_Y[n];
 const defaultSeats=Object.fromEntries(Array.from({length:28},(_,i)=>["desk-"+(i+1),
-  {x:[5,17,29,41,53,65,77][i%7], y:[8,25,42,59][Math.floor(i/7)]}]));
+  {x:[9,29,49,69,19,39,59][i%7], y:[16,16,16,16,49,49,49][i%7]}]));
 
-test("all twelve campus destinations have a walkable spawn and indoor rooms connect to their corridor",()=>{
-  assert.equal(Object.keys(ROOM_PLAN).length,12);
+test("all fifteen campus destinations have a walkable spawn and indoor rooms connect to their corridor",()=>{
+  assert.equal(Object.keys(ROOM_PLAN).length,15);
   assert.deepEqual(FLOOR_Y,[.02,3.42,6.82]);
   for(const [id,room] of Object.entries(ROOM_PLAN)){
     const [x,y,z]=scenePoint(id);
@@ -33,12 +33,20 @@ test("parking pedestrian crossing and elevator approach connect, but exterior wa
   for(const y of FLOOR_Y)assert.ok(campusWalkable(14.25,0,y,defaultSeats));
   assert.equal(campusWalkable(-24,0,floor(1),defaultSeats),false);
 });
-test("all 28 seats have distinct footprints and a walkable aisle behind each row",()=>{
-  const positions=Object.values(defaultSeats).map(seatWorld);
-  assert.equal(new Set(positions.map(p=>p.join(","))).size,28);
-  for(const [x,y,z] of positions){
-    assert.equal(campusWalkable(x,z,y,defaultSeats),false);
-    assert.ok(campusWalkable(x,z+1.47,y,defaultSeats));
+test("the original 28 IDs occupy four seven-seat offices on three elevations",()=>{
+  const positions=Object.entries(defaultSeats).map(([id,pos])=>[id,seatWorld(pos,id)]);
+  assert.equal(new Set(positions.map(([,p])=>p.join(","))).size,28);
+  for(const [id,[x,y,z]] of positions){
+    const {rect:[x0,x1,z0,z1],floor}=ROOM_PLAN[seatScene(id)];
+    assert.equal(y,FLOOR_Y[floor]);
+    assert.ok(x>x0&&x<x1&&z>z0&&z<z1,id);
+    assert.equal(campusWalkable(x,z,y,defaultSeats),false,id);
+    assert.ok(campusWalkable(x,z+1.47*seatFacing(id),y,defaultSeats),id+" aisle");
+  }
+  assert.deepEqual(TEAM_SCENES.map(scene=>positions.filter(([id])=>seatScene(id)===scene).length),[7,7,7,7]);
+  assert.deepEqual(TEAM_SCENES.map(scene=>ROOM_PLAN[scene].floor),[0,0,1,2]);
+  for(const [x,z,floor] of [[-6.5,-5,0],[-1,5,1],[-5,5,2]]) {
+    assert.ok(!campusWalkable(x,z,FLOOR_Y[floor],defaultSeats),"cannot walk through team partition");
   }
 });
 test("meeting layout draws twelve distinct chairs, without drawing ground furniture on the other floors",()=>{

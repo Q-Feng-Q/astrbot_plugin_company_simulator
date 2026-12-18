@@ -10,12 +10,17 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.7.0"
+VERSION = "0.7.1"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
          "robot", "plush", "pencil_cup", "clock", "trophy", "snacks", "none"}
 SEATS = [f"desk-{i}" for i in range(1, 29)]
+TEAM_OFFICES = ("public-office", "team-office-b", "team-office-c", "team-office-d")
+SEAT_ROOMS = {seat: TEAM_OFFICES[i // 7] for i, seat in enumerate(SEATS)}
+# Interior position ranges in world metres; must match seatMap() in office-layout.js.
+TEAM_POSITION_RANGES = dict(zip(TEAM_OFFICES, ((7.2, 7.6), (7.2, 7.6), (14.7, 5.6), (8.7, 5.6))))
+LAYOUT_VERSION = 2
 LIVE = {"queued", "running", "blocked", "interrupted"}
 EVENTS = [
     ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
@@ -40,6 +45,9 @@ EVENTS = [
 # 重新投影；保存 scene ID 后即使更换视角或主题也不会丢失位置。
 CHAIRMAN_SCENES = {
     "public-office": {"floor": 1, "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+    "team-office-b": {"floor": 1, "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
+    "team-office-c": {"floor": 2, "position": {"x": 0.0, "y": 1.0, "z": 0.0}},
+    "team-office-d": {"floor": 3, "position": {"x": 0.0, "y": 2.0, "z": 0.0}},
     "meeting-room": {"floor": 1, "position": {"x": 3.5, "y": 0.0, "z": -1.4}},
     "tea-room": {"floor": 1, "position": {"x": 4.2, "y": 0.0, "z": 2.2}},
     "restroom": {"floor": 1, "position": {"x": -3.8, "y": 0.0, "z": 3.1}},
@@ -55,6 +63,7 @@ CHAIRMAN_SCENES = {
 # 页面和渲染器使用的场景 ID 别名，统一映射到持久化场景。
 CHAIRMAN_SCENE_ALIASES = {
     "f1-open": "public-office", "f1-meeting": "meeting-room",
+    "f1-team-b": "team-office-b", "f2-team-c": "team-office-c", "f3-team-d": "team-office-d",
     "f1-lounge": "tea-room", "f1-bathroom": "restroom",
     "f1-cafeteria": "cafeteria", "f2-manager-a": "supervisor-office-a",
     "f2-manager-b": "supervisor-office-b", "f3-chairman": "chairman-office",
@@ -85,32 +94,70 @@ def integer(value, low, high):
 
 
 def default_layout():
-    # 28 个工位按 7 列 × 4 排布，保留足够的通道宽度让人物走动。
-    columns = [5, 17, 29, 41, 53, 65, 77]
-    rows = [8, 25, 42, 59]
-    return {s: {"x": columns[i % 7], "y": rows[i // 7]} for i, s in enumerate(SEATS)}
+    # 房间坐标独立，一个小团队办公室有七个工位。
+    coords = [(9, 16), (29, 16), (49, 16), (69, 16), (19, 49), (39, 49), (59, 49)]
+    return {seat: dict(zip(("x", "y"), coords[i % 7])) for i, seat in enumerate(SEATS)}
 
 
-def complete_layout(layout):
-    """保留已有工位坐标，并为旧版缺少的工位找一个不重叠位置。"""
+def seat_position(value):
+    return (isinstance(value, dict) and
+            all(not isinstance(value.get(k), bool) and isinstance(value.get(k), (int, float))
+                and math.isfinite(value[k]) and 0 <= value[k] <= limit
+                for k, limit in (("x", 78), ("y", 65))))
+
+
+def seat_footprints(seat, x, y):
+    width, depth = TEAM_POSITION_RANGES[SEAT_ROOMS[seat]]
+    px, pz = x * width / 78, y * depth / 65
+    facing = 1 if (int(seat.split("-")[1]) - 1) % 7 < 4 else -1
+    return ((px, pz, 1.48, .87), (px, pz + .85 * facing, .57, .54))
+
+
+def overlaps(seat, x, y, occupied):
+    return any(abs(px - ox) < (w + ow) * .5 + .025 and abs(pz - oz) < (d + od) * .5 + .025
+               for px, pz, w, d in seat_footprints(seat, x, y) for ox, oz, ow, od in occupied)
+
+
+def nearest_open(seat, x, y, occupied):
+    candidates = ((a, b) for a in range(79) for b in range(66)
+                  if not overlaps(seat, a, b, occupied))
+    result = min(candidates, key=lambda pair: (pair[0]-x)**2+(pair[1]-y)**2, default=None)
+    if result is None:
+        raise ValueError("办公室没有足够空间补齐工位")
+    return result
+
+
+def complete_layout(layout, legacy=False):
+    """补齐新房间布局；旧大办公室坐标按工位相对默认位置迁移。"""
     if not isinstance(layout, dict) or not set(layout).issubset(SEATS):
         raise ValueError(f"布局只能包含 {SEATS[0]} 至 {SEATS[-1]}")
-    result = copy.deepcopy(layout)
-    occupied = []
-    for pos in result.values():
-        if isinstance(pos, dict) and isinstance(pos.get("x"), (int, float)) and isinstance(pos.get("y"), (int, float)):
-            occupied.append((pos["x"], pos["y"]))
-    # 宽松网格供旧布局迁移使用，和旧工位坐标重合时自动挑选下一个空位。
-    candidates = [(x, y) for y in range(0, 66, 13) for x in range(0, 79, 10)]
-    for seat in SEATS:
+    defaults = default_layout()
+    result = {} if legacy else copy.deepcopy(layout)
+    occupied = {room: [] for room in TEAM_OFFICES}
+    if not legacy:
+        for seat, pos in result.items():
+            if not seat_position(pos):
+                raise ValueError("工位位置格式无效或超出房间范围")
+            group = occupied[SEAT_ROOMS[seat]]
+            if overlaps(seat, pos["x"], pos["y"], group):
+                raise ValueError("同一办公室的工位相互重叠，请留出空间")
+            group.extend(seat_footprints(seat, pos["x"], pos["y"]))
+
+    for i, seat in enumerate(SEATS):
         if seat in result:
             continue
-        spot = next(((x, y) for x, y in candidates
-                     if all(abs(x - ox) >= 9 or abs(y - oy) >= 11 for ox, oy in occupied)), None)
-        if spot is None:
-            raise ValueError("无法自动为新增工位安排空位")
-        result[seat] = {"x": spot[0], "y": spot[1]}
-        occupied.append(spot)
+        x, y = defaults[seat]["x"], defaults[seat]["y"]
+        if legacy and seat in layout:
+            pos = layout[seat]
+            if not seat_position(pos):
+                raise ValueError("旧布局工位位置格式无效或超出范围")
+            x = min(78, max(0, x + pos["x"] - [5, 17, 29, 41, 53, 65, 77][i % 7]))
+            y = min(65, max(0, y + pos["y"] - [8, 25, 42, 59][i // 7]))
+        group = occupied[SEAT_ROOMS[seat]]
+        if overlaps(seat, x, y, group):
+            x, y = nearest_open(seat, x, y, group)
+        result[seat] = {"x": x, "y": y}
+        group.extend(seat_footprints(seat, x, y))
     return result
 
 
@@ -119,18 +166,21 @@ def default_building():
     return {
         "floors": [
             {"id": "floor-1", "name": "1F · 公共办公层", "rooms": [
-                {"id": "public-office", "name": "公共办公区", "capacity": 28, "kind": "office"},
+                {"id": "public-office", "name": "团队办公室 A", "capacity": 7, "kind": "team-office"},
+                {"id": "team-office-b", "name": "团队办公室 B", "capacity": 7, "kind": "team-office"},
                 {"id": "meeting-room", "name": "会议室", "capacity": 12, "kind": "meeting"},
                 {"id": "tea-room", "name": "茶水间", "capacity": 6, "kind": "lounge"},
                 {"id": "restroom", "name": "卫生间", "capacity": 4, "kind": "service"},
                 {"id": "cafeteria", "name": "食堂", "capacity": 24, "kind": "cafeteria"},
             ]},
             {"id": "floor-2", "name": "2F · 管理层", "rooms": [
+                {"id": "team-office-c", "name": "团队办公室 C", "capacity": 7, "kind": "team-office"},
                 {"id": "supervisor-office-a", "name": "主管办公室 A", "capacity": 3, "kind": "office"},
                 {"id": "supervisor-office-b", "name": "主管办公室 B", "capacity": 3, "kind": "office"},
                 {"id": "manager-lounge", "name": "管理层休息区", "capacity": 8, "kind": "lounge"},
             ]},
             {"id": "floor-3", "name": "3F · 董事长层", "rooms": [
+                {"id": "team-office-d", "name": "团队办公室 D", "capacity": 7, "kind": "team-office"},
                 {"id": "chairman-office", "name": "董事长办公室", "capacity": 8, "kind": "executive"},
                 {"id": "executive-lounge", "name": "董事会客厅", "capacity": 12, "kind": "meeting"},
                 {"id": "archive-room", "name": "公司档案室", "capacity": 2, "kind": "service"},
@@ -155,11 +205,11 @@ def default_state():
     return {"schema_version": 3, "revision": 0, "company_name": "小小机器人公司",
             "theme_id": "cozy_studio", "mode": "auto", "paused": False,
             "random_events": True, "reduced_motion": False, "ambience": "natural",
-            "layout": default_layout(), "decorations": {"desk-1": "plant", "desk-2": "coffee", "desk-3": "book"},
+            "layout": default_layout(), "layout_version": LAYOUT_VERSION, "decorations": {"desk-1": "plant", "desk-2": "coffee", "desk-3": "book"},
             "building": default_building(), "chairman": default_chairman(),
             "scene_undo": [], "scene_redo": [], "requests": [], "patrols": {},
             "employees": [{"id": f"employee-{i+1}", "name": n, "title": t,
-                           "seat_id": SEATS[i], "color": c, "provider_id": "", "bot_id": "",
+                           "seat_id": SEATS[i * 7], "color": c, "provider_id": "", "bot_id": "",
                            "personality": "友善、简洁，认真说明依据", "department": "创意工作室"}
                           for i, (n, t, c) in enumerate(people)],
             "policy": {"timezone": "Asia/Shanghai", "start": "09:00", "end": "18:00",
@@ -231,10 +281,14 @@ class Company:
                             raise ValueError(key)
                     self.state.update(raw)
                     self.state["schema_version"] = 3
-                    # 0.5.x 只保存了 8 个工位；升级时保留旧布局并补齐到 28 个工位。
-                    layout = self.state.get("layout", {})
-                    if isinstance(layout, dict):
-                        self.state["layout"] = complete_layout(layout)
+                    legacy_layout = raw.get("layout_version") != LAYOUT_VERSION
+                    self.state["layout"] = complete_layout(raw["layout"], legacy=legacy_layout)
+                    if legacy_layout:
+                        for stack in ("scene_undo", "scene_redo"):
+                            for snapshot in self.state[stack]:
+                                if isinstance(snapshot, dict) and isinstance(snapshot.get("layout"), dict):
+                                    snapshot["layout"] = complete_layout(snapshot["layout"], legacy=True)
+                    self.state["layout_version"] = LAYOUT_VERSION
                     # The catalog describes the shipped campus, not user data.
                     self.state["building"] = default_building()
                     if not isinstance(self.state.get("chairman"), dict):
@@ -384,18 +438,10 @@ class Company:
         if theme not in [t["id"] for t in load_themes(self.theme_dir)]:
             raise ValueError("主题尚未安装")
         layout = data.get("layout", self.state["layout"])
-        # 接受旧版导出的 8 工位布局，并在不覆盖已有坐标的前提下补齐。
-        layout = complete_layout(layout)
-        coords = []
-        for value in layout.values():
-            if not isinstance(value, dict):
-                raise ValueError("工位位置格式错误")
-            x, y = value.get("x"), value.get("y")
-            if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in (x, y)) or not (0 <= x <= 78 and 0 <= y <= 65):
-                raise ValueError("工位超出办公区范围")
-            if any(abs(x - a) < 9 and abs(y - b) < 11 for a, b in coords):
-                raise ValueError("工位相互重叠，请留出空间")
-            coords.append((x, y))
+        version = data.get("layout_version", LAYOUT_VERSION)
+        if "layout" in data and (type(version) is not int or version not in (1, LAYOUT_VERSION)):
+            raise ValueError("不支持该布局文件版本")
+        layout = complete_layout(layout, legacy="layout" in data and version == 1)
         decorations = data.get("decorations", self.state["decorations"])
         if not isinstance(decorations, dict) or any(k not in SEATS or not isinstance(v, str) or v not in DECOS for k, v in decorations.items()):
             raise ValueError("未知装饰或工位")

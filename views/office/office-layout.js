@@ -1,25 +1,28 @@
 /* Campus plan for the cutaway WebGL office. Coordinates are in world units. */
 export const FLOOR_Y = [.02, 3.42, 6.82];
-export const SEAT_MAP = { x: -14.8, z: -11.50, sx: .2, sz: .138 };
 export const ROOM_PLAN = {
-  "f1-open":           { floor: 0, rect: [-16,  3, -12, -1.6], door: [-6, -1.6], point: [-6, -.7] },
+  "f1-open":           { floor: 0, rect: [-16,-6.5,-12, -1.6], door: [-11,-1.6], point: [-11,-2.5] },
+  "f1-team-b":         { floor: 0, rect: [-6.5, 3, -12, -1.6], door: [-2, -1.6], point: [-2, -2.5] },
   "f1-meeting":        { floor: 0, rect: [  3, 10, -12, -1.6], door: [ 6, -1.6], point: [6, -2.45] },
   "f1-bathroom":       { floor: 0, rect: [ 10, 16, -12, -1.6], door: [12, -1.6], point: [12, -2.45] },
   "f1-lounge":         { floor: 0, rect: [-16, -8,  1.6, 10], door: [-12, 1.6], point: [-12, 2.45] },
   "f1-cafeteria":      { floor: 0, rect: [ -8, 16,  1.6, 10], door: [ 2,  1.6], point: [2, 2.45] },
   "f2-manager-a":      { floor: 1, rect: [-16,  0, -10, -1.6], door: [-8, -1.6], point: [-8, -2.45] },
   "f2-manager-b":      { floor: 1, rect: [  0, 16, -10, -1.6], door: [ 8, -1.6], point: [8, -2.45] },
-  "f2-manager-lounge": { floor: 1, rect: [-16, 16,  1.6, 10], door: [ 0,  1.6], point: [0, 2.45] },
+  "f2-manager-lounge": { floor: 1, rect: [-16, -1,  1.6, 10], door: [-7,  1.6], point: [-7, 2.45] },
+  "f2-team-c":         { floor: 1, rect: [ -1, 16,  1.6, 10], door: [ 7,  1.6], point: [7, 2.45] },
   "f3-chairman":       { floor: 2, rect: [-16, 16, -10, -1.6], door: [ 0, -1.6], point: [0, -2.45] },
-  "f3-executive-lounge":{floor: 2, rect: [-16,   5,  1.6, 10], door: [-6,  1.6], point: [-6, 2.45] },
+  "f3-team-d":         { floor: 2, rect: [-16, -5,  1.6, 10], door: [-11, 1.6], point: [-11, 2.45] },
+  "f3-executive-lounge":{floor: 2, rect: [ -5,  5,  1.6, 10], door: [0,  1.6], point: [0, 2.45] },
   "f3-archive-room":   { floor: 2, rect: [  5, 16,  1.6, 10], door: [10,  1.6], point: [10, 2.45] },
   "outdoor-parking":   { floor: 0, rect: [-30,-16, -9, 9], point: [-25, 0] },
 };
 const DOOR = 1.95;
+const TEAM_PARTITION_X = [-6.5,-1,-5];
 const PARTITIONS = [
-  [[3,-12,-1.6],[10,-12,-1.6],[-8,1.6,10]],
-  [[0,-10,-1.6]],
-  [[5,1.6,10]]
+  [[-6.5,-12,-1.6],[3,-12,-1.6],[10,-12,-1.6],[-8,1.6,10]],
+  [[0,-10,-1.6],[-1,1.6,10]],
+  [[-5,1.6,10],[5,1.6,10]]
 ];
 export function floorIndex(y) {
   return Math.max(0, Math.min(2, Math.round((y - FLOOR_Y[0]) / 3.4)));
@@ -50,7 +53,18 @@ function walls(index) {
   return segments;
 }
 const WALLS=FLOOR_Y.map((_,i)=>walls(i));
-export const seatWorld = ({x,y})=>[SEAT_MAP.x+x*SEAT_MAP.sx,FLOOR_Y[0],SEAT_MAP.z+y*SEAT_MAP.sz];
+export const TEAM_SCENES = ["f1-open","f1-team-b","f2-team-c","f3-team-d"];
+const seatIndex = seat => +(seat?.split("-")[1]||1)-1;
+export const seatScene = seat => TEAM_SCENES[Math.floor(seatIndex(seat)/7)]||TEAM_SCENES[0];
+export const seatFacing = seat => seatIndex(seat)%7<4 ? 1 : -1;
+export const seatMap = seat => {
+  const {rect:[x0,x1,z0,z1],floor}=ROOM_PLAN[seatScene(seat)];
+  return {x:x0+1.15,z:z0+1.4,sx:(x1-x0-2.3)/78,sz:(z1-z0-2.8)/65,floor};
+};
+export const seatWorld = ({x,y},seat) => {
+  const map=seatMap(seat);
+  return [map.x+x*map.sx,FLOOR_Y[map.floor],map.z+y*map.sz];
+};
 
 export function campusWalkable(x,z,y,layout={}) {
   if(![x,z,y].every(Number.isFinite))return false;
@@ -63,16 +77,17 @@ export function campusWalkable(x,z,y,layout={}) {
        z >= Math.min(z0,z1)-radius && z <= Math.max(z0,z1)+radius)return false;
   }
   const solid=(cx,cz,w,d)=>Math.abs(x-cx)<w*.5+radius&&Math.abs(z-cz)<d*.5+radius;
+  for(const [id,seat] of Object.entries(layout)){
+    const [sx,sy,sz]=seatWorld(seat,id);
+    if(sy!==FLOOR_Y[f])continue;
+    if(solid(sx,sz,1.48,.87)||solid(sx,sz+.85*seatFacing(id),.57,.54))return false;
+  }
   if(f===0){
-    for(const seat of Object.values(layout)){
-      const [sx,,sz]=seatWorld(seat);
-      if(solid(sx,sz,1.72,.87)||solid(sx,sz+.85,.57,.54))return false;
-    }
     if(solid(6.5,-6.3,4.8,1.45)||solid(-12,8.7,6.3,.9)||solid(12,8.7,6.5,1))return false;
     for (const cx of [-4,.5,5,9.5]) if(solid(cx,5.7,2.5,2.32))return false;
   }
   if(f===1&&([-8,8].some(cx=>solid(cx,-6.8,3.2,1.55))||solid(-7.7,6.3,4,2.1)))return false;
-  if(f===2&&(solid(7.5,-6.9,4.6,1.8)||solid(-8,-6,5.8,2.8)||solid(-6,6.2,6.2,2.6)))return false;
+  if(f===2&&(solid(7.5,-6.9,4.6,1.8)||solid(-8,-6,5.8,2.8)||solid(0,6.2,6.2,2.6)))return false;
   return true;
 }
 
@@ -121,7 +136,9 @@ export function buildCampusFloor(r,a,f) {
   for(const [id,{floor,rect:[x0,x1,z0,z1],door}] of Object.entries(ROOM_PLAN)){
     if(floor!==f||!door)continue;
     const x=(x0+x1)/2,z=(z0+z1)/2,w=x1-x0-.14,d=z1-z0-.14;
-    const hard=/bathroom|cafeteria|lounge/.test(id), carpet=m(p.floor,p.plant,f===2?.22:.10);
+    const team=TEAM_SCENES.indexOf(id),hard=/bathroom|cafeteria|lounge/.test(id);
+    const carpet=team<0?m(p.floor,p.plant,f===2?.22:.10):
+      m(p.floor,[[.60,.66,.62],[.57,.66,.75],[.74,.63,.53],[.67,.62,.72]][team],.43);
     B(x,.018,z,w,.018,d,hard?stone:carpet);
     if(hard){for(let tx=x0+.9;tx<x1-.3;tx+=1.4)B(tx,.031,z,.015,.007,d,m(stone,dark,.14));for(let tz=z0+1;tz<z1-.25;tz+=1.4)B(x,.031,tz,w,.007,.014,m(stone,dark,.14));}
     else {for(let i=0;i<Math.floor(d/.55);i++)B(x,.028,z0+.37+i*.55,w,.01,.014,m(carpet,wood,.16));}
@@ -136,6 +153,14 @@ export function buildCampusFloor(r,a,f) {
     const wallH=facade&&z<=-10?2.95:facade?.52:1.02;
     const dim=(h,w,col)=>B(x,h*.5,z,along?len:w,h,along?w:len,col);
     dim(wallH,.14,wall);B(x,wallH+.04,z,along?len:.22,.09,along?.22:len,dark);
+    if(!facade&&!along&&x===TEAM_PARTITION_X[f]){
+      // Frosted waist panels and a slim open upper framework distinguish office
+      // boundaries without blocking the director's cutaway view.
+      B(x,1.28,z,.08,.43,len-.1,m(glass,stone,.64));
+      B(x,2.31,z,.072,.08,len,dark);
+      const posts=Math.ceil(len/1.88);
+      for(let i=0;i<=posts;i++)B(x,1.66,z+(i/posts-.5)*(len-.12),.085,1.31,.065,dark);
+    }
     if(facade&&z<=-10){
       for(let wx=x0+.9;wx<x1-.52;wx+=2.02){
         B(wx,1.75,z+.095,1.9,1.92,.11,dark);B(wx,1.75,z+.16,1.78,1.78,.04,glass);
@@ -143,6 +168,25 @@ export function buildCampusFloor(r,a,f) {
         B(wx,1.45,z+.19,1.81,.045,.035,dark);
       }
     }
+  }
+  // Each team office has its own pinboard, mobile pedestal and plants.
+  for(const [i,id] of TEAM_SCENES.entries()){
+    const {floor,rect:[x0,x1,z0,z1]}=ROOM_PLAN[id];
+    if(floor!==f)continue;
+    const north=z0<0,end=north?z0+.55:z1-.48,x=(x0+x1)*.5;
+    const finish=[glass,m(p.accent,stone,.38),m(p.plant,stone,.25),m(wood,stone,.48)][i];
+    B(x,1.84,end,2.7,1.17,.115,dark);
+    for(const side of [-1,1]){
+      B(x,1.84,end+.067*side,2.55,1.03,.03,white);
+      for(let n=0;n<4;n++)B(x-.85+n*.53,1.74+((n+i)%3)*.18,end+.09*side,.25,.3,.019,finish);
+    }
+    for(const side of [-1,1]){
+      B(x+side*1.3,.87,end,.075,1.8,.08,steel);
+      B(x+side*1.3,.08,end,.11,.12,.55,dark);
+    }
+    cabinet(x1-.56,(z0+z1)*.5,.64,.82,finish);
+    plant(x0+.53,end+.38*(north?1:-1),.86);
+    plant(x1-.54,end+.38*(north?1:-1),1.15);
   }
   // Passenger elevator doors and arrival control are identical on each floor.
   B(15.82,1.36,0,.27,2.7,2.3,dark);B(15.65,1.16,0,.17,2.15,1.89,steel);
@@ -196,8 +240,7 @@ export function buildCampusFloor(r,a,f) {
       art(x,-9.77,3.2);lamp(x+3.42,-6.8);
     }
     couch(-7.7,7.35,4,-1);table(-7.7,5.36,2.6,1.15,stone);
-    couch(6.4,7.35,3.4,-1);chair(6,4.45,1);chair(7.1,4.45,1);table(6.55,5.8,2.2,1.02);
-    cabinet(12,8.25,4,.95);plant(-12,6.85);plant(12,2.92);
+    cabinet(-3.6,8.8,3.6,.95);plant(-12,6.85);plant(-2.25,2.92);
   }
   if(f===2){
     // Chairman suite: broad walnut desk, brass inlays, bookcases, ivory stone
@@ -224,8 +267,8 @@ export function buildCampusFloor(r,a,f) {
       cyl(-8,3.25,-6.1,x,2.72,z,.028,brass);H(x,2.59,z,.14,.225,.14,white,10,6);
     }
     for(const x of [-13.2,-2.6]){lamp(x,-7.4);art(x,-9.72,2.03,true);}
-    couch(-6,7.07,6.15,-1,m(wood,stone,.48));table(-6,5.6,3.1,1.2,stone);
-    chair(-8,4.5,1);chair(-4,4.5,1);plant(-12,8.45,1.15);plant(.8,8.45,1.15);
+    couch(0,7.07,6.15,-1,m(wood,stone,.48));table(0,5.6,3.1,1.2,stone);
+    chair(-2,4.5,1);chair(2,4.5,1);plant(-4.2,8.45,1.15);plant(4.2,8.45,1.15);
     for(const x of [6.1,8.35,10.65,12.95,15.15]){
       cabinet(x,8.95,1.46,2.48);
       for(let row=0;row<4;row++)for(let i=0;i<4;i++)B(x-.49+i*.32,.46+row*.55,9.31,.19,.33,.045,[glass,brass,p.accent,p.plant][(row+i)%4]);

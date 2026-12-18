@@ -32,6 +32,7 @@ const { once } = require("node:events");
     const initial=await page.evaluate(()=>({point:window.__office.positions.chairman,building:window.__office.state.building,layout:window.__office.state.layout}));
     assert.equal(Object.keys(initial.layout).length,28);
     assert.equal(initial.building.floors.length,3);
+    assert.deepEqual(initial.building.floors.map(f=>f.rooms.filter(r=>r.kind==="team-office").map(r=>r.capacity)),[[7,7],[7],[7]]);
     assert.equal(initial.building.floors[0].rooms.find(x=>x.id==="meeting-room").capacity,12);
     await page.locator("#chairmanDrive").click();
     await page.waitForFunction(()=>window.__office.chairmanDriving);

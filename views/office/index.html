@@ -79,12 +79,13 @@
               <div class="building-scenes" id="buildingScenes" role="group" aria-label="本层房间" hidden></div>
             </div>
           </div>
+          <div class="view-controls-top" id="flatTeamOfficeControl"><label>查看团队办公室 <select id="flatTeamOffice"></select></label></div>
           <div id="officeScene" class="office-scene" data-style="cozy">
             <div class="scene-mode"><i></i><span id="renderMode">兼容场景</span><small>MINIATURE WORLD</small></div>
             <div class="camera-tools" aria-label="3D 视角控制"><button data-camera="default" title="透视视角" aria-label="透视视角">透视</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">俯视</button><span></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
             <div class="sun-glow"></div>
             <div class="scene-skyline"><div class="sun"></div><div class="cloud cloud-a"></div><div class="cloud cloud-b"></div></div>
-            <div class="room open-room" id="openRoom"><div class="room-wall"></div><div class="room-label"><span>OPEN OFFICE</span><b>开放办公区</b></div><div class="window-set"><i></i><i></i><i></i></div><div class="doorway"><span>入口</span></div><div id="deskLayer" class="desk-layer"></div></div>
+            <div class="room open-room" id="openRoom"><div class="room-wall"></div><div class="room-label"><span>TEAM OFFICE</span><b id="flatTeamOfficeName">团队办公室 A</b></div><div class="window-set"><i></i><i></i><i></i></div><div class="doorway"><span>入口</span></div><div id="deskLayer" class="desk-layer"></div></div>
             <div class="room meeting-room" id="meetingRoom"><div class="room-wall"></div><div class="room-label"><span>MEETING ROOM</span><b>会议室</b></div><div class="meeting-table"><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="screen">TODAY'S IDEAS <span>✦</span></div></div>
             <div class="room lounge-room" id="loungeRoom"><div class="room-wall"></div><div class="room-label"><span>LOUNGE</span><b>茶水间</b></div><div class="counter"><span>☕</span><span>◡</span></div><div class="sofa"><i></i><i></i></div><div class="lounge-plant">♣</div></div>
             <div id="employeeLayer" class="employee-layer"></div>
@@ -124,7 +125,7 @@
           <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
           <div id="chairmanTourControls" hidden><div class="form-row">
             <label>董事长巡楼路线<select id="chairmanTourPreset">
-              <option value="campus">全楼巡视 · 6 站</option>
+              <option value="campus">全楼巡视 · 9 站</option>
               <option value="amenities">一楼公共设施 · 4 站</option>
             </select></label>
             <button type="button" class="btn-soft" id="chairmanTourStart">开始巡楼</button>

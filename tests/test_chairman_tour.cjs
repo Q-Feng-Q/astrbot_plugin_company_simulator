@@ -34,7 +34,7 @@ async function bridge() {
     const start=page.locator("#chairmanTourStart"),stop=page.locator("#chairmanTourStop");
     const progress=page.locator("#chairmanTourProgress");
     await start.click();
-    await page.waitForFunction(()=>document.getElementById("chairmanTourProgress").textContent.includes("6 站"));
+    await page.waitForFunction(()=>document.getElementById("chairmanTourProgress").textContent.includes("9 站"));
     assert.ok(await stop.isEnabled());
     await page.keyboard.press("Escape");
     assert.match(await progress.textContent(),/停止/);

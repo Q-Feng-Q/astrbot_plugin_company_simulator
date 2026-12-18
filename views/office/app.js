@@ -18,15 +18,21 @@
     handover:{icon:"📄",title:"双人交接文件",detail:"两位同事碰面交接一份文件",duration:5200}
   };
   const labels = {idle:"待命",walking:"移动中",speaking:"发言中",thinking:"模型处理中",meeting:"会议中",break:"休息中",patrol:"巡查中",away:"暂时离开",off:"已下班",queued:"排队",running:"执行中",blocked:"等待处理",interrupted:"中断待恢复",failed:"失败",review:"待验收",plan_review:"待确认计划",done:"已完成",cancelled:"已取消"};
+  const TEAM_ROOMS=["public-office","team-office-b","team-office-c","team-office-d"];
+  const seatRoom = seat => TEAM_ROOMS[Math.floor((Number(String(seat).replace("desk-",""))-1)/7)] || TEAM_ROOMS[0];
+  const seatLabel = seat => sceneInfo(seatRoom(seat)).label+" · "+seat.replace("desk-","工位 ");
   const fallbackScenes = [
-    {id:"public-office",name:"公共办公区",capacity:28,floor:"1F · 公共办公层"},
+    {id:"public-office",name:"团队办公室 A",capacity:7,floor:"1F · 公共办公层"},
+    {id:"team-office-b",name:"团队办公室 B",capacity:7,floor:"1F · 公共办公层"},
     {id:"meeting-room",name:"会议室",capacity:12,floor:"1F · 公共办公层"},
     {id:"tea-room",name:"茶水间",floor:"1F · 公共办公层"},
     {id:"restroom",name:"卫生间",floor:"1F · 公共办公层"},
     {id:"cafeteria",name:"食堂",floor:"1F · 公共办公层"},
+    {id:"team-office-c",name:"团队办公室 C",capacity:7,floor:"2F · 管理层"},
     {id:"supervisor-office-a",name:"主管办公室 A",floor:"2F · 管理层"},
     {id:"supervisor-office-b",name:"主管办公室 B",floor:"2F · 管理层"},
     {id:"manager-lounge",name:"管理层休息区",floor:"2F · 管理层"},
+    {id:"team-office-d",name:"团队办公室 D",capacity:7,floor:"3F · 董事长层"},
     {id:"chairman-office",name:"董事长办公室",floor:"3F · 董事长层"},
     {id:"executive-lounge",name:"董事会客厅",floor:"3F · 董事长层"},
     {id:"archive-room",name:"公司档案室",floor:"3F · 董事长层"},
@@ -34,6 +40,7 @@
   ];
   const sceneViewIds = {
     "public-office":"f1-open", "f1-open":"f1-open", open:"f1-open",
+    "team-office-b":"f1-team-b", "team-office-c":"f2-team-c", "team-office-d":"f3-team-d",
     "meeting-room":"f1-meeting", "f1-meeting":"f1-meeting", meeting:"f1-meeting",
     "tea-room":"f1-lounge", "f1-lounge":"f1-lounge", lounge:"f1-lounge",
     restroom:"f1-bathroom", "f1-bathroom":"f1-bathroom", bathroom:"f1-bathroom",
@@ -51,7 +58,7 @@
   let state, themes = [], providers = [], bots = [], bridge, renderer3d, polling = false, busy = false, editing = false, dragging = false, activeTab = "overview";
   let selectedJob = "", lastActivity = "", employeeSignature = "", jobSignature = "", policyDirty = false, focusedScene = "overview";
   let toastTimer, eventTimer, actionTimer, hidden = document.hidden;
-  let chairmanDriving = false;
+  let chairmanDriving = false, flatOffice=TEAM_ROOMS[0];
   const driveInputs = new Map();
   const driveKeys = {KeyW:"up",ArrowUp:"up",KeyA:"left",ArrowLeft:"left",KeyS:"down",ArrowDown:"down",KeyD:"right",ArrowRight:"right"};
   const driveDirections = {up:[0,-1],left:[-1,0],down:[0,1],right:[1,0]};
@@ -204,7 +211,7 @@
     $("undoScene").disabled = !state.can_undo; $("redoScene").disabled = !state.can_redo;
     $("addEmployee").disabled = state.employees.length >= Object.keys(state.layout || {}).length;
     $("usageLabel").textContent = "今日调用 " + state.usage_today.calls + " / " + state.policy.daily_limit;
-    if (!renderer3d) { renderDesks(); renderPeople(); }
+    if (!renderer3d) { renderFlatOffice(); renderDesks(); renderPeople(); }
     renderEmployees(); renderProviderOptions(); renderBotOptions(); renderBuildingScenes(); renderChairman(); renderActivities(); renderJobs(); fillPolicy(); tickClock();
     $("saveStatus").textContent = state.warning || "已同步 · " + time(state.updated_at);
   }
@@ -335,8 +342,18 @@
     $("followSceneLabel").textContent = scene.label + "视角";
     renderBuildingScenes();
   }
+  function renderFlatOffice() {
+    const select=$("flatTeamOffice");
+    const options=TEAM_ROOMS.map(id=>'<option value="'+esc(id)+'">'+esc(sceneInfo(id).label)+'</option>').join("");
+    if(select.innerHTML!==options)select.innerHTML=options;
+    select.value=flatOffice;
+    $("flatTeamOfficeName").textContent=sceneInfo(flatOffice).short;
+  }
   function renderDesks() {
+    const layer=$("deskLayer");
+    for (const desk of layer.querySelectorAll("[data-seat]")) if(seatRoom(desk.dataset.seat)!==flatOffice)desk.remove();
     for (const [seat, pos] of Object.entries(state.layout)) {
+      if(seatRoom(seat)!==flatOffice) continue;
       let desk = $("deskLayer").querySelector('[data-seat="' + seat + '"]');
       if (!desk) {
         desk = document.createElement("div"); desk.className = "desk"; desk.dataset.seat = seat;
@@ -392,14 +409,16 @@
     if (person.status === "meeting") { const group = state.employees.filter(p => p.status === "meeting"); const i = group.findIndex(p => p.id === person.id); return {x:75+i%3*8,y:26+Math.floor(i/3)*12}; }
     if (person.status === "break") return {x:76+index%3*7,y:70+Math.floor(index/3)*9};
     const desk = $("deskLayer").querySelector('[data-seat="' + person.seat_id + '"]');
+    if(!desk)return {x:0,y:0};
     const rect = desk.getBoundingClientRect(), scene = $("officeScene").getBoundingClientRect();
     return {x:(rect.left+rect.width*.5-scene.left)/scene.width*100,y:(rect.top+rect.height*.95-scene.top)/scene.height*100};
   }
   function renderPeople() {
     if (renderer3d) return;
     const layer = $("employeeLayer");
-    for (const token of Array.from(layer.children)) if (!state.employees.some(p => p.id === token.dataset.person)) token.remove();
-    state.employees.forEach((person, index) => {
+    const people=state.employees.filter(p=>seatRoom(p.seat_id)===flatOffice);
+    for (const token of Array.from(layer.children)) if (!people.some(p => p.id === token.dataset.person)) token.remove();
+    people.forEach((person, index) => {
       let token = Array.from(layer.children).find(n => n.dataset.person === person.id);
       if (!token) {
         token = document.createElement("div"); token.dataset.person = person.id; token.tabIndex = 0; token.setAttribute("role", "button");
@@ -464,7 +483,7 @@
     const signature = JSON.stringify(state.employees);
     if (signature !== employeeSignature) {
       employeeSignature = signature;
-      $("employeeList").innerHTML = state.employees.length ? state.employees.map(p => '<button class="employee-card" data-employee="' + esc(p.id) + '"><span class="employee-avatar-mini" style="--mini-color:' + esc(p.color) + '">' + esc(p.name.slice(0,1)) + '</span><span class="employee-copy"><b>' + esc(p.name) + '</b><small>' + esc(p.title) + ' · ' + esc(p.seat_id.replace("desk-","工位 ")) + '</small><small>' + (p.bot_id ? '机器人已绑定' : '未绑定机器人') + ' · ' + (p.provider_id ? '已配置模型' : '待绑定模型') + '</small></span><span class="employee-state ' + p.status + '"><i></i>' + esc(labels[p.status] || p.status) + '</span></button>').join("") : '<p class="empty-note">添加一位同事，开始组建团队。</p>';
+      $("employeeList").innerHTML = state.employees.length ? state.employees.map(p => '<button class="employee-card" data-employee="' + esc(p.id) + '"><span class="employee-avatar-mini" style="--mini-color:' + esc(p.color) + '">' + esc(p.name.slice(0,1)) + '</span><span class="employee-copy"><b>' + esc(p.name) + '</b><small>' + esc(p.title) + ' · ' + esc(seatLabel(p.seat_id)) + '</small><small>' + (p.bot_id ? '机器人已绑定' : '未绑定机器人') + ' · ' + (p.provider_id ? '已配置模型' : '待绑定模型') + '</small></span><span class="employee-state ' + p.status + '"><i></i>' + esc(labels[p.status] || p.status) + '</span></button>').join("") : '<p class="empty-note">添加一位同事，开始组建团队。</p>';
       $("employeeList").querySelectorAll("button").forEach(button => button.onclick = () => openEmployee(state.employees.find(p => p.id === button.dataset.employee)));
     }
     for (const [i, key] of ["taskOwner","rolePro","roleCon","roleJudge"].entries()) {
@@ -552,7 +571,7 @@
     $("dialogTitle").textContent = person ? "员工档案" : "添加一位同事";
     renderBotOptions(person?.bot_id || ""); renderProviderOptions(person?.provider_id || "");
     for (const [id,key,fallback] of [["employeeId","id",""],["employeeName","name",""],["employeeTitle","title",""],["employeeColor","color","#ee9d68"],["employeeDepartment","department","创意工作室"],["employeeBot","bot_id",""],["employeeProvider","provider_id",""],["employeePersonality","personality","友善、简洁，认真说明依据"]]) $(id).value = person?.[key] || fallback;
-    $("employeeSeat").innerHTML = seats.map(s=>'<option value="'+s+'">'+s.replace("desk-","工位 ")+'</option>').join("");
+    $("employeeSeat").innerHTML = seats.map(s=>'<option value="'+esc(s)+'">'+esc(seatLabel(s))+'</option>').join("");
     $("employeeSeat").value = person?.seat_id || seat || seats[0];
     $("deleteEmployee").hidden = !person;
     $("employeeDialog").showModal();
@@ -569,6 +588,7 @@
   }
   function wire() {
     wireChairmanDriving();
+    $("flatTeamOffice").onchange=e=>{flatOffice=e.target.value;renderFlatOffice();renderDesks();renderPeople();};
     document.querySelectorAll(".close-dialog").forEach(button => button.onclick = ()=>button.closest("dialog").close());
     for (const button of document.querySelectorAll("[data-tab]")) button.onclick = () => setTab(button.dataset.tab);
     $("nav-tabs")?.addEventListener("keydown", event => {
@@ -624,7 +644,12 @@
     };
     $("decorateButton").onclick = () => {
       if(chairmanDriving) setChairmanDriving(false,false);
-      if(!editing && renderer3d) focusBuildingScene("public-office");
+      if(!editing && renderer3d) {
+        const floor=sceneFloorKey(sceneInfo(focusedScene));
+        const target=TEAM_ROOMS.includes(focusedScene)?focusedScene
+          :TEAM_ROOMS.find(id=>sceneFloorKey(sceneInfo(id))===floor)||TEAM_ROOMS[0];
+        focusBuildingScene(target);
+      }
       editing=!editing;
       document.body.classList.toggle("editing",editing);
       $("editTools").hidden=!editing;
@@ -633,9 +658,9 @@
       renderer3d?.setEditing(editing);
     };
     $("undoScene").onclick = ()=>act("undo"); $("redoScene").onclick = ()=>act("redo");
-    $("exportLayout").onclick = ()=>download("company-layout.json",{theme_id:state.theme_id,layout:state.layout,decorations:state.decorations});
+    $("exportLayout").onclick = ()=>download("company-layout.json",{layout_version:state.layout_version||2,theme_id:state.theme_id,layout:state.layout,decorations:state.decorations});
     $("importLayout").onclick = ()=>$("layoutFile").click();
-    $("layoutFile").onchange = async e => { const file=e.target.files[0]; try { if(!file) return; if(file.size>128000) throw new Error("布局文件过大"); const data=JSON.parse(await file.text()); if(await ask("应用文件中的主题、工位位置和装饰？可撤销。")) await act("scene",data); } catch(error) { toast(error.message,true); } finally { e.target.value=""; } };
+    $("layoutFile").onchange = async e => { const file=e.target.files[0]; try { if(!file) return; if(file.size>128000) throw new Error("布局文件过大"); const data=JSON.parse(await file.text()); if(data?.layout && data.layout_version===undefined)data.layout_version=1; if(await ask("应用文件中的主题、工位位置和装饰？可撤销。")) await act("scene",data); } catch(error) { toast(error.message,true); } finally { e.target.value=""; } };
     $("exportData").onclick = async ()=>{ try { download("company-archive.json",await bridge.apiGet("export")); } catch(error) { toast(error.message,true); } };
     $("bossForm").onsubmit = async e => {
       e.preventDefault(); const command = $("bossCommand").value.trim(), employeeId = $("bossTarget").value;
@@ -731,6 +756,7 @@
           });
           renderer3d.update(state,themes.find(t=>t.id===state.theme_id));
           $("directorBar").hidden=false;
+          $("flatTeamOfficeControl").hidden=true;
           $("chairmanDrive").hidden=false;
           $("chairmanTourControls").hidden=false;
           $("chairmanTourProgress").hidden=false;

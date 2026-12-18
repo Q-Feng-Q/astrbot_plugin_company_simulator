@@ -2,7 +2,7 @@
 import { scenePoint } from "./office-layout.js";
 
 export const CHAIRMAN_TOURS = {
-  campus: ["outdoor-parking", "f1-open", "f1-meeting", "f2-manager-a", "f2-manager-b", "f3-chairman"],
+  campus: ["outdoor-parking", "f1-open", "f1-team-b", "f1-meeting", "f2-team-c", "f2-manager-a", "f2-manager-b", "f3-team-d", "f3-chairman"],
   amenities: ["f1-open", "f1-lounge", "f1-bathroom", "f1-cafeteria"],
 };
 const length = (a, b) => Math.hypot(...a.map((value, index) => value - b[index]));

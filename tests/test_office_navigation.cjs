@@ -36,7 +36,7 @@ async function bridge() {
     assert.equal(await page.locator("#buildingScenes").isHidden(),true);
     await page.locator('[data-floor-nav="1F"]').click();
     assert.equal(await active('[data-floor-nav="1F"]'),"true");
-    assert.equal(await page.locator("[data-building-scene]").count(),5);
+    assert.equal(await page.locator("[data-building-scene]").count(),6);
     const meeting=page.locator('[data-building-scene="meeting-room"]');
     assert.match(await meeting.textContent(),/12/);
     assert.ok((await meeting.boundingBox()).height>=44);
@@ -46,14 +46,18 @@ async function bridge() {
     await page.waitForTimeout(4250);
     assert.equal(await meeting.evaluate(node=>document.activeElement===node),true,"polling preserves room focus");
     await page.locator('[data-floor-nav="2F"]').click();
-    assert.equal(await page.locator("[data-building-scene]").count(),3);
+    assert.equal(await page.locator("[data-building-scene]").count(),4);
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),1);
     await page.locator('[data-floor-nav="3F"]').click();
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),2);
     await page.locator("#decorateButton").click();
-    assert.equal(await page.evaluate(()=>window.__office.activeFloor()),0);
-    assert.equal(await active('[data-building-scene="public-office"]'),"true");
+    assert.equal(await page.evaluate(()=>window.__office.activeFloor()),2);
+    assert.equal(await active('[data-building-scene="team-office-d"]'),"true");
     assert.equal(await active("#decorateButton"),"true");
+    const before=await page.evaluate(()=>window.__office.state.layout["desk-22"].x);
+    await page.locator('[data-world-id="desk-22"]').press("ArrowRight");
+    await page.waitForFunction(x=>window.__office.state.layout["desk-22"].x===x+1,before);
+    assert.equal(await page.evaluate(()=>window.__office.state.layout["desk-1"].x),before);
     await page.locator("#decorateButton").click();
     await page.locator('[data-floor-nav="室外"]').click();
     assert.equal(await page.locator("[data-building-scene]").count(),1);
@@ -87,8 +91,13 @@ async function bridge() {
     });
     fallback.setDefaultTimeout(12000);
     await fallback.goto(url);
-    await fallback.waitForFunction(()=>document.querySelectorAll("#deskLayer [data-seat]").length===28);
+    await fallback.waitForFunction(()=>document.querySelectorAll("#deskLayer [data-seat]").length===7);
     assert.equal(await fallback.locator("#directorBar").isHidden(),true);
+    await fallback.locator("#flatTeamOffice").selectOption("team-office-c");
+    assert.match(await fallback.locator("#flatTeamOfficeName").textContent(),/团队办公室 C/);
+    assert.equal(await fallback.locator("#deskLayer [data-seat]").count(),7);
+    assert.equal(await fallback.locator('#deskLayer [data-seat="desk-15"]').count(),1);
+    assert.equal(await fallback.locator('#deskLayer [data-seat="desk-1"]').count(),0);
     assert.equal(await fallback.locator("#chairmanSay").isVisible(),true);
     console.log("Office navigation: mobile touch targets, floor/room shortcuts, accessible states, stable polling focus, pilot and 2D fallback passed.");
   } finally { if(browser)await browser.close(); server.kill(); }
