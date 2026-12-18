@@ -112,13 +112,13 @@ export function buildCampusFloor(r,a,f){
   const deck=f===3?ROOF_BOUNDS:BUILDING_BOUNDS;
   const end=deck[3];
   const sections=f===0?[deck]:[[0,52,0,11],[0,17,11,28],[35,52,11,28],[0,52,28,end]];
-  for(const q of sections){tile(q,blend(stone,dark,.29),-.17,.34,"concrete");tile(q,f===3?stone:blend(p.floor,stone,.31),.014,.024,f===0?"stone":"concrete");}
+  for(const q of sections){tile(q,blend(stone,dark,.29),-.17,.34,"concrete");tile(q,f===3?stone:blend(p.floor,stone,.31),.014,.024,f===0||f===3?"pavers":"concrete");}
   for(const [id,{floor,rect,door,edge}] of Object.entries(ROOM_PLAN)){
     if(floor!==f||!door)continue;
     const team=TEAM_SCENES.includes(id),[l,h,n,s]=rect;
     const suite=id==="f3-chairman"||id==="f3-executive-lounge";
     const floorColor=team?blend(blend(p.floor,stone,.44),dark,.13):suite?blend(wood,p.floor,.28):blend(stone,wood,f===2?.14:.08);
-    tile([l+.06,h-.06,n+.06,s-.06],floorColor,.029,.013,team?"fabric":suite?"wood":"stone");
+    tile([l+.06,h-.06,n+.06,s-.06],floorColor,.029,.013,team?"carpet":suite?"planks":"pavers");
     const [x,z]=door,along=edge==="n"||edge==="s";
     B(x,.058,z,along?2.28:.32,.041,along?.32:2.28,brass);
     for(const side of [-1,1])B(x+(along?side*1.18:0),1.18,z+(along?0:side*1.18),.105,2.35,.105,dark);
@@ -263,16 +263,30 @@ export function buildCampusFloor(r,a,f){
     tile([0,33,32,40],grass,.043,.064);
     tile([0,33,34.8,37.2],stone,.086,.05);
     for(const x of [2.4,9.3,16.5,23.6,30.5]){plant(x,38.5,1.45);bench(x,33.65,3.28,wood);}
-    B(27,.91,3.4,6,.21,1.6,wood);B(27,.47,3.74,5.65,.83,.91,leather);
+    B(27,.91,3.4,6,.21,1.6,wood);B(27,.47,3.74,5.65,.83,.91,blend(wood,leather,.7),"wood");
     B(27,.88,2.58,5.87,.028,.044,brass);chair(27,4.76,1,leather);
     // Executive desk joinery, credenza and brushed-metal hardware.
-    B(27,1.015,3.35,5.72,.025,1.28,blend(wood,leather,.48));
+    B(27,1.015,3.35,5.72,.025,1.28,blend(wood,leather,.48),"wood");
+    // Recessed walnut panels and a satin edge on the working side of the desk.
+    for(const x of [25,29]){
+      for(const h of [.25,.59]){
+        B(x,h,4.205,1.33,.323,.027,blend(wood,leather,.43),"wood");
+        B(x,h+.08,4.238,.34,.018,.038,brass);
+      }
+    }
+    B(27,.83,4.204,5.68,.014,.018,brass);
+    S(27,.54,4.76,.266,.072,.246,leather);
+    S(27,.88,4.96,.288,.42,.092,leather);
+    for(const x of [26.71,27.29]){
+      B(x,.62,4.76,.034,.26,.06,brass);
+      B(x,.76,4.76,.068,.045,.36,leather);
+    }
     B(27,1.034,3.35,2.72,.026,.84,leather);
     B(27,1.055,3.24,.35,.039,.41,white);
     B(27.38,1.058,3.2,.041,.027,.36,brass);
     B(28.28,1.076,3.04,.64,.081,.46,stone);
     B(28.28,1.29,3.03,.73,.36,.043,dark);
-    B(28.28,1.3,3.055,.665,.302,.014,blend(glass,dark,.38));
+    B(28.28,1.3,3.055,.665,.302,.014,blend(glass,dark,.38),"glass");
     C(25.18,1.04,3.08,25.18,1.59,3.08,.026,brass);
     S(25.18,1.58,3.08,.18,.07,.18,white);
     for(const x of [24.7,29.3])for(let i=0;i<6;i++)B(x+(i-2.5)*.155,.52,2.91,.083,.69,.04,blend(wood,stone,(i%3)*.07));

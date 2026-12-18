@@ -15,7 +15,8 @@ import { ChairmanTour } from "./chairman-tour.js";
 
 
   const materialAtlasUrl=new URL("./materials/material-atlas.jpg",import.meta.url).href;
-  const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9};
+  const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9,
+    planks:10,pavers:11,carpet:12};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
@@ -177,6 +178,31 @@ import { ChairmanTour } from "./chairman-tour.js";
           float close=1.0-smoothstep(11.0,31.0,distanceToEye);
           // Reuse the atlas sample for local finish variation, fading with the grain.
           float grain=0.0;
+          vec3 samplePoint=vWorld;
+          // Floor finishes reuse the existing atlas. Keep joints off furniture and walls.
+          if(material>9.5){
+            bool plank=material<10.5, carpet=material>11.5;
+            material=plank?1.0:(carpet?4.0:2.0);
+            if(n.y>.95&&close>.005){
+              vec2 size=plank?vec2(1.86,.19):vec2(carpet?.55:.92);
+              vec2 grid=vWorld.xz/size;
+              if(plank)grid.x+=fract(floor(grid.y)*.382);
+              vec2 cell=floor(grid),local=fract(grid);
+              float tint=fract(dot(cell,vec2(.317,.739)));
+              float fade=close*smoothstep(.06,.38,abs(viewDir.y));
+              if(plank)fade*=1.0-smoothstep(6.,16.,distanceToEye);
+              vec2 gap=min(local,1.0-local)*size;
+              float width=.003+.002*distanceToEye/max(.35,abs(viewDir.y));
+              float joint=(1.0-smoothstep(.001,width,min(gap.x,gap.y)))*min(1.,.006/width);
+              float variation=(tint-.5)*(plank?.145:.065);
+              if(carpet){
+                float alternate=mod(cell.x+cell.y,2.);
+                variation+=(alternate-.5)*.042;
+                samplePoint.xz=mix(vWorld.xz,vWorld.zx,alternate);
+              }
+              albedo*=1.0+fade*(variation-joint*(carpet?.065:.24));
+            }
+          }
           if(close>.005&&material>.5&&material<4.5){
             float wood=1.0-step(1.5,material), stone=step(1.5,material)*(1.0-step(2.5,material));
             float fabric=step(3.5,material);
@@ -184,7 +210,7 @@ import { ChairmanTour } from "./chairman-tour.js";
             float detail=close*mix(.42,1.0,smoothstep(.08,.43,angle));
             if(uMaterialReady){
               vec2 tileOffset=vec2((stone+fabric)*.5,step(2.5,material)*.5);
-              vec2 uv=materialUV(vWorld,n,wood,stone,fabric);
+              vec2 uv=materialUV(samplePoint,n,wood,stone,fabric);
               // Stay 12 pixels inside each 512px quadrant to avoid neighboring
               // tiles bleeding into the near-field mip levels.
               vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
@@ -196,7 +222,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               albedo*=1.0+(texel-luma)*(.32*wood*detail);
             }else{
               // Neutral, cheap texture-like grain if the offline photo fails.
-              vec2 uv=materialUV(vWorld,n,wood,stone,fabric);
+              vec2 uv=materialUV(samplePoint,n,wood,stone,fabric);
               float fine=sin(uv.x*34.0+sin(uv.y*41.0))*sin(uv.y*71.0+uv.x*24.0);
               albedo*=1.0+fine*.032*detail;
             }
