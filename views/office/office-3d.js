@@ -97,7 +97,7 @@ import { ChairmanTour } from "./chairman-tour.js";
   class Renderer {
     constructor(root, callbacks={}) {
       this.root=root;this.callbacks=callbacks;this.positions={};this.people=new Map();this.labels=new Map();this.meshes=[];this.pointers=new Map();
-      this.theta=.48;this.phi=.58;this.zoom=1;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
+      this.theta=.48;this.phi=.58;this.zoom=1;this.firstPerson=false;this.firstPersonYaw=0;this.firstPersonPitch=0;this.firstPersonFov=66;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
       this.canvas=document.createElement("canvas");this.canvas.className="office-webgl";this.canvas.tabIndex=0;
       this.canvas.setAttribute("aria-label","3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。");
       this.canvas.setAttribute("role","img");
@@ -195,7 +195,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass")};
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
-      this.meshes=[];this.people.clear();this.staticMeshes=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
+      this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
     }
     upload(geometry, previous, dynamic=false) {
       const gl=this.gl,mesh=previous||{buffers:[gl.createBuffer(),gl.createBuffer(),gl.createBuffer()]};
@@ -427,14 +427,38 @@ import { ChairmanTour } from "./chairman-tour.js";
            this.walkable(point[0],point[2],point[1])) this.chairmanWalkPosition=point;
       } catch (_) { /* Reloading still works without storage. */ }
     }
+    updateCameraLabel() {
+      const label=this.firstPerson?
+        "董事长第一人称。拖动视角，Q/E 左右转，R/F 抬头低头；WASD 或方向键走动。":
+        this.chairmanDriving?
+        "正在操控董事长。WASD 或方向键走动，Enter 发言，Esc 退出。":
+        "3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。";
+      this.canvas.setAttribute("aria-label",label);
+    }
+    setFirstPerson(enabled) {
+      enabled=Boolean(enabled);
+      if(enabled&&(this.lost||this.editing||!this.state?.chairman))return false;
+      if(this.firstPerson===enabled)return true;
+      this.drag=null;this.pointers.clear();
+      if(enabled){
+        this.setFollow("chairman");
+        const pose=this.gaits.get("chairman");
+        this.firstPersonYaw=pose?.yaw??0;this.firstPersonPitch=0;this.firstPersonFov=66;
+      }else if(this.positions.chairman){
+        const [x,y,z]=this.positions.chairman;
+        this.target=[x,y+.68,z];
+      }
+      this.firstPerson=enabled;
+      this.root.classList.toggle("first-person-3d",enabled);
+      if(enabled&&this.labels.has("chairman"))this.labels.get("chairman").hidden=true;
+      this.updateCameraLabel();this.callbacks.onFirstPersonChange?.(enabled);this.request();return true;
+    }
     setChairmanDriving(enabled) {
       if(!enabled) this.rememberChairmanPosition();
       if(enabled)this.stopChairmanTour();
       this.chairmanDriving=Boolean(enabled);
       this.chairmanInput=[0,0]; this.chairmanStep=null;
-      this.canvas.setAttribute("aria-label",enabled?
-        "正在操控董事长。WASD 或方向键走动，Enter 发言，Esc 退出。":
-        "3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。");
+      this.updateCameraLabel();
       this.request();
     }
     setChairmanInput(x,z) {
@@ -451,7 +475,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       const distance=this.chairmanStep ? .26 : dt*1.85;
       this.chairmanStep=null;
       if(!magnitude) return from;
-      const [x,y,z]=from, cos=Math.cos(this.theta), sin=Math.sin(this.theta);
+      const heading=this.firstPerson?this.firstPersonYaw:this.theta;
+      const [x,y,z]=from, cos=Math.cos(heading), sin=Math.sin(heading);
       const dx=(input[0]*cos+input[1]*sin)*distance/magnitude;
       const dz=(-input[0]*sin+input[1]*cos)*distance/magnitude;
       const here=floorIndex(y), oldFlight=this.manualStair;
@@ -708,8 +733,53 @@ import { ChairmanTour } from "./chairman-tour.js";
       const p=this.state.layout[seat];this.callbacks.onMove?.(seat,{x:clamp(p.x+delta[0],0,78),y:clamp(p.y+delta[1],0,65)});
     }
     setEditing(value){this.cancelDrag();if(value&&this.followId){this.focusZone(seatScene(this.state.employees.find(e=>e.id===this.followId)?.seat_id));}this.editing=value;this.root.classList.toggle("editing-3d",value);this.syncLabels();this.request();}
+    firstPersonShell(floor) {
+      if(floor>=3)return null; // Roof and terrace remain open to the sky.
+      const palette=this.palette,key=JSON.stringify([palette.wall,palette.edge,palette.window]);
+      const old=this.firstPersonShells[floor];if(old?.key===key)return old.mesh;
+      const g=empty(),y=FLOOR_Y[floor],wall=mix(palette.wall,[.93,.94,.92],.3);
+      const frame=mix(palette.edge,[.29,.34,.36],.55);
+      const used=new Set();
+      for(const [x0,z0,x1,z1] of campus.campusWallSegments(floor)){
+        const along=x0!==x1,length=Math.hypot(x1-x0,z1-z0);
+        const key=[x0,z0,x1,z1].join(",");if(used.has(key))continue;used.add(key);
+        const x=(x0+x1)*.5,z=(z0+z1)*.5;
+        const bar=(center,h,w,col)=>this.box(g,x,y+center,z,along?length:w,h,along?w:length,col);
+        const exterior=(along&&(z===0||z===40))||(!along&&(x===0||x===52));
+        if(!exterior){
+          // Continue the existing collision-aligned partition to full eye-height.
+          bar(1.96,1.86,.11,wall);
+          continue;
+        }
+        bar(1.12,.10,.22,frame);bar(2.68,.38,.13,wall);
+        const panes=Math.max(1,Math.round(length/2.1));
+        for(let i=0;i<=panes;i++){
+          const t=i/panes,xx=x0+(x1-x0)*t,zz=z0+(z1-z0)*t;
+          this.material("metal",()=>this.box(g,xx,y+1.82,zz,.075,1.43,.075,frame));
+        }
+        // Open panes reveal parking and sky instead of turning windows opaque.
+      }
+      // In an eye-level room the missing ceiling reads as open sky, unlike
+      // cutaway mode. Cover enclosed rooms only; keep the atrium, stairs, and terrace exposed.
+      const ceiling=mix(wall,[.79,.83,.82],.2);
+      for(const {floor:roomFloor,rect:[x0,x1,z0,z1],door} of Object.values(ROOM_PLAN)){
+        if(roomFloor!==floor||!door)continue;
+        this.material("stone",()=>this.box(g,(x0+x1)/2,y+2.97,(z0+z1)/2,x1-x0+.01,.09,z1-z0+.01,ceiling));
+      }
+      const mesh=this.upload(g,old?.mesh);
+      this.firstPersonShells[floor]={key,mesh};return mesh;
+    }
     camera() {
       const aspect=this.canvas.width/this.canvas.height;
+      if(this.firstPerson){
+        const pos=this.positions.chairman||chairmanWorldPosition(this.state.chairman);
+        const scene=this.sceneForPosition(pos);
+        if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,"chairman");}
+        const [x,y,z]=pos,yaw=this.firstPersonYaw,pitch=this.firstPersonPitch,flat=Math.cos(pitch);
+        this.cameraEye=[x,y+1.61,z];
+        const forward=[-Math.sin(yaw)*flat,Math.sin(pitch),-Math.cos(yaw)*flat];
+        return multiply(perspective(this.firstPersonFov*Math.PI/180,aspect,.065,160),lookAt(this.cameraEye,add(this.cameraEye,forward),[0,1,0]));
+      }
       let focus=sceneTargets[this.focusScene]||sceneTargets.overview;
       if(this.followId){const pos=this.positions[this.followId];if(pos){focus=[pos[0],(pos[1]||0)+.68,pos[2]];const scene=this.sceneForPosition(pos);if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,this.followId);}}}
       const ease=this.motion?1-Math.exp(-Math.max(.016,(performance.now()-(this.lastCameraAt||performance.now()))/1000)*5):1;this.lastCameraAt=performance.now();this.target=this.target.map((v,i)=>v+(focus[i]-v)*ease);
@@ -725,6 +795,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       this.radius=viewScale*this.zoom;
       const r=this.radius,eye=[this.target[0]+r*Math.sin(this.theta)*Math.cos(this.phi),this.target[1]+r*Math.sin(this.phi),this.target[2]+r*Math.cos(this.theta)*Math.cos(this.phi)];
+      this.cameraEye=eye;
       return multiply(perspective(42*Math.PI/180,aspect,.1,320),lookAt(eye,this.target,[0,1,0]));
     }
     resize() {
@@ -755,8 +826,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
       this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);
-      const r=this.radius,eye=[this.target[0]+r*Math.sin(this.theta)*Math.cos(this.phi),this.target[1]+r*Math.sin(this.phi),this.target[2]+r*Math.cos(this.theta)*Math.cos(this.phi)];
-      gl.uniform3fv(this.loc.eye,eye);const visibleFloor=this.activeFloor();
+      gl.uniform3fv(this.loc.eye,this.cameraEye);const visibleFloor=this.activeFloor();
       const wholeCampus=this.focusScene==="overview"&&!this.followId;
       gl.uniform4fv(this.loc.atriumRect,ATRIUM);
       gl.uniform1i(this.loc.roofGlass,0);
@@ -776,6 +846,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         gl.uniform1i(this.loc.atrium,0);
         gl.uniform1i(this.loc.roofGlass,visibleFloor===3?1:0);
         this.drawMesh(this.staticMeshes?.[visibleFloor]);
+        if(this.firstPerson){gl.uniform1i(this.loc.roofGlass,0);this.drawMesh(this.firstPersonShell(visibleFloor));}
       }
       gl.uniform1i(this.loc.roofGlass,0);
       const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),contacts=empty(),t=this.motion?now/1000:0;this.hits=[];
@@ -800,6 +871,11 @@ import { ChairmanTour } from "./chairman-tour.js";
         const pos=prev.map((v,j)=>v+(dest[j]-v)*k),move=[dest[0]-prev[0],dest[2]-prev[2]],distance=Math.hypot(...move);
         const walking=this.motion&&(trip.walking||distance>(manual ? .002 : .12));
         this.positions[e.id]=pos;
+        if(this.firstPerson&&isChairman){
+          const pose=this.gaits.get(e.id)||{phase:0,yaw:0,weight:0};
+          pose.yaw=this.firstPersonYaw;pose.weight=0;this.gaits.set(e.id,pose);
+          return;
+        }
         if((this.stairFloor(pos)??floorIndex(pos[1]))!==visibleFloor)return;
         const [x,floorY=0,z]=pos,armStart=arms.p.length,{chairman,skin,jacket,trousers}=this.wardrobe(e,i);
         const stepDistance=Math.hypot(pos[0]-prev[0],pos[2]-prev[2]),gait=this.gaits.get(e.id)||{phase:i*1.7,yaw:0,weight:0};
@@ -882,6 +958,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       this.armMesh=this.upload(arms,this.armMesh,true);this.drawMesh(this.armMesh);
       for(const [key,el] of this.labels){let pos;
+        if(this.firstPerson){el.hidden=true;continue;}
         if(sceneTargets[key]){const point=sceneTargets[key];pos=[point[0],point[1]+.1,point[2]];}
         else if(key==="office")pos=[-4.3,.08,3.7];else if(key==="meeting")pos=[4.75,.08,-.1];else if(key==="lounge")pos=[4.75,.08,4.7];
         else if(key.startsWith("desk-")){const p=this.seatPosition(key);pos=[p[0],p[1]+1.95,p[2]];}
@@ -893,7 +970,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       if(this.state.chairman?.speech){
         const pos=this.positions.chairman;
-        const point=pos&&this.project([pos[0],pos[1]+2.05,pos[2]]);
+        const point=!this.firstPerson&&pos&&this.project([pos[0],pos[1]+2.05,pos[2]]);
         const visible=point&&(this.stairFloor(pos)??floorIndex(pos[1]))===visibleFloor&&point.x>0&&point.x<this.width&&point.y>0&&point.y<this.height;
         this.callbacks.onChairmanSpeechAnchor?.(visible?point:null,this.width);
       }
@@ -911,25 +988,30 @@ import { ChairmanTour } from "./chairman-tour.js";
     pointerDown(e,seat) {
       if(e.button!==0||!this.state)return;e.preventDefault();this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(this.firstPerson&&this.pointers.size>1)return;
       if(this.pointers.size===2){this.cancelDrag();this.pinchDistance=this.pointerDistance();this.pinchZoom=this.zoom;return;}
       const picked=seat||(this.editing&&this.seatAt(e.clientX,e.clientY));
-      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,theta:this.theta,phi:this.phi,seat:picked,origin:picked?this.ground(e.clientX,e.clientY,FLOOR_Y[seatMap(picked).floor]+1.02):null,moved:false};
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,theta:this.firstPerson?this.firstPersonYaw:this.theta,phi:this.firstPerson?this.firstPersonPitch:this.phi,seat:picked,origin:picked?this.ground(e.clientX,e.clientY,FLOOR_Y[seatMap(picked).floor]+1.02):null,moved:false};
     }
     pointerDistance(){const p=[...this.pointers.values()];return p.length===2?Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y):0;}
     pointerMove(e) {
       if(!this.pointers.has(e.pointerId))return;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(this.pointers.size===2){this.zoom=clamp(this.pinchZoom*this.pinchDistance/Math.max(10,this.pointerDistance()),.67,1.65);this.request();return;}
+      if(!this.firstPerson&&this.pointers.size===2){this.zoom=clamp(this.pinchZoom*this.pinchDistance/Math.max(10,this.pointerDistance()),.67,1.65);this.request();return;}
       const d=this.drag;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;
       if(Math.hypot(dx,dy)>5&&!d.moved){d.moved=true;if(d.seat)this.callbacks.onDrag?.(true);}
       if(!d.moved)return;
       if(d.seat&&d.origin){const map=seatMap(d.seat),p=this.ground(e.clientX,e.clientY,FLOOR_Y[map.floor]+1.02);if(!p)return;const old=this.state.layout[d.seat];this.previewLayout={...this.state.layout,[d.seat]:{x:clamp(Math.round(old.x+(p[0]-d.origin[0])/map.sx),0,78),y:clamp(Math.round(old.y+(p[2]-d.origin[2])/map.sz),0,65)}};this.rebuild();}
-      else{this.theta=d.theta-dx*.007;this.phi=clamp(d.phi+dy*.005,.38,1.44);}
+      else if(this.firstPerson){
+        this.firstPersonYaw=d.theta-dx*.005;
+        this.firstPersonPitch=clamp(d.phi-dy*.0045,-1.18,1.18);
+      }else{this.theta=d.theta-dx*.007;this.phi=clamp(d.phi+dy*.005,.38,1.44);}
       this.request();
     }
     async pointerUp(e) {
       this.pointers.delete(e.pointerId);if(this.canvas.hasPointerCapture(e.pointerId))this.canvas.releasePointerCapture(e.pointerId);
       const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;const next=this.previewLayout?.[d.seat];
       this.previewLayout=null;this.callbacks.onDrag?.(false);
+      if(this.firstPerson){this.request();return;}
       if(d.seat&&d.moved&&next)await this.callbacks.onMove?.(d.seat,next);
       else if(!d.moved){if(d.seat)this.callbacks.onSeat?.(d.seat);else{const rect=this.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;const person=this.hits?.map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).sort((a,b)=>a.d-b.d)[0];if(person&&person.d<26)this.callbacks.onEmployee?.(person.id);else{const seat=this.seatAt(e.clientX,e.clientY);if(seat)this.callbacks.onSeat?.(seat);}}}
       if(this.state&&!this.lost){this.rebuild();this.request();}
@@ -939,18 +1021,24 @@ import { ChairmanTour } from "./chairman-tour.js";
       const c=this.canvas,on=(el,name,fn,options={})=>el.addEventListener(name,fn,{...options,signal:this.abort.signal});
       on(c,"pointerdown",e=>this.pointerDown(e));on(c,"pointermove",e=>this.pointerMove(e));on(c,"pointerup",e=>this.pointerUp(e));
       on(c,"pointercancel",e=>{this.pointers.delete(e.pointerId);this.cancelDrag();});
-      on(c,"wheel",e=>{e.preventDefault();this.zoom=clamp(this.zoom*Math.exp(e.deltaY*.001),.67,1.65);this.request();},{passive:false});
-      on(c,"keydown",e=>{if(e.defaultPrevented)return;const actions={ArrowLeft:()=>this.theta-=.12,ArrowRight:()=>this.theta+=.12,ArrowUp:()=>this.phi=clamp(this.phi-.08,.38,1.44),ArrowDown:()=>this.phi=clamp(this.phi+.08,.38,1.44),"+":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"=":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"-":()=>this.zoom=clamp(this.zoom+.1,.67,1.65),Home:()=>this.reset()};if(actions[e.key]){e.preventDefault();actions[e.key]();this.request();}});
+      on(c,"wheel",e=>{e.preventDefault();if(this.firstPerson){this.firstPersonFov=clamp(this.firstPersonFov+e.deltaY*.025,54,82);this.request();return;}this.zoom=clamp(this.zoom*Math.exp(e.deltaY*.001),.67,1.65);this.request();},{passive:false});
+      on(c,"keydown",e=>{if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
+        if(this.firstPerson){
+          const viewKeys={q:()=>this.firstPersonYaw+=.10,e:()=>this.firstPersonYaw-=.10,r:()=>this.firstPersonPitch=clamp(this.firstPersonPitch+.08,-1.18,1.18),f:()=>this.firstPersonPitch=clamp(this.firstPersonPitch-.08,-1.18,1.18),home:()=>this.firstPersonPitch=0};
+          const view=viewKeys[e.key.toLowerCase()];if(view){e.preventDefault();view();this.request();}
+          return;
+        }
+        const actions={ArrowLeft:()=>this.theta-=.12,ArrowRight:()=>this.theta+=.12,ArrowUp:()=>this.phi=clamp(this.phi-.08,.38,1.44),ArrowDown:()=>this.phi=clamp(this.phi+.08,.38,1.44),"+":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"=":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"-":()=>this.zoom=clamp(this.zoom+.1,.67,1.65),Home:()=>this.reset()};if(actions[e.key]){e.preventDefault();actions[e.key]();this.request();}});
       on(document,"visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(this.raf);this.raf=null;}else this.request();});
-      on(c,"webglcontextlost",e=>{e.preventDefault();this.lost=true;this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
+      on(c,"webglcontextlost",e=>{e.preventDefault();this.setFirstPerson(false);this.lost=true;this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
       on(c,"webglcontextrestored",()=>{try{this.initGL();this.lost=false;this.update(this.state,this.theme);this.callbacks.onStatus?.("3D 场景已恢复");}catch(error){this.callbacks.onStatus?.("3D 恢复失败，请刷新页面");}});
       on(window,"pagehide",()=>{this.rememberChairmanPosition();this.dispose();});
     }
-    setView(view){if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
-    setFollow(id){this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
-    focusZone(scene){if(!(scene in sceneTargets))return;this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:.9;this.request();}
-    reset(){this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
-    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.program)this.gl.deleteProgram(this.program);}}
+    setView(view){if(this.firstPerson&&(view==="in"||view==="out")){this.firstPersonFov=clamp(this.firstPersonFov+(view==="in"?-5:5),54,82);this.request();return;}if(this.firstPerson)this.setFirstPerson(false);if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
+    setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
+    focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:.9;this.request();}
+    reset(){if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
+    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.program)this.gl.deleteProgram(this.program);}}
   }
   window.CompanyOffice3D={create:(root,callbacks)=>new Renderer(root,callbacks)};
 })();

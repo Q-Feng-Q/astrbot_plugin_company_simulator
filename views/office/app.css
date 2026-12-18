@@ -344,3 +344,14 @@ body[data-style="festival"] .office-scene::after { content:"✦　✿　✦";pos
   .campus-floors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
   .campus-floors button{min-width:0;padding-inline:3px}
 }
+
+#chairmanFirstPerson[hidden]{display:none}
+#chairmanFirstPerson{min-height:38px}
+#chairmanFirstPerson[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+#chairmanViewMode{display:inline-block;margin-inline-start:.35em;font-weight:500}
+.chairman-crosshair{display:none;position:absolute;left:50%;top:50%;width:12px;height:12px;transform:translate(-50%,-50%);z-index:6;pointer-events:none}
+.office-scene.first-person.has-webgl .chairman-crosshair{display:block}
+.chairman-crosshair::before,.chairman-crosshair::after{position:absolute;inset:50% auto auto 50%;content:"";width:12px;height:2px;transform:translate(-50%,-50%);border-radius:1px;background:#fff;box-shadow:0 0 2px #161616}
+.chairman-crosshair::after{width:2px;height:12px}
+@media(max-width:730px){#chairmanFirstPerson{min-height:44px}}
+.office-scene.first-person .camera-tools{display:none}

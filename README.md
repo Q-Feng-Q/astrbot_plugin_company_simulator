@@ -4,7 +4,7 @@ AstrBot 的可装修机器人公司控制台。它把多个 AstrBot Provider 角
 
 ![C+ 整栋大楼（WebGL 实际渲染）](docs/cplus-campus-render.png)
 
-[二楼团队办公室](docs/cplus-team-render.png) · [董事长套间](docs/cplus-chairman-render.png) · [屋顶实渲](docs/cplus-roof-render.png) · [分层概念图](docs/cplus-campus-concept.png) · [屋顶概念图](docs/cplus-roof-concept.png)
+[二楼团队办公室](docs/cplus-team-render.png) · [董事长套间](docs/cplus-chairman-render.png) · [屋顶实渲](docs/cplus-roof-render.png) · [第一人称室内](docs/cplus-first-person-room.png) · [第一人称屋顶](docs/cplus-first-person-roof.png) · [分层概念图](docs/cplus-campus-concept.png) · [屋顶概念图](docs/cplus-roof-concept.png)
 
 ## 功能
 
@@ -24,6 +24,7 @@ AstrBot 的可装修机器人公司控制台。它把多个 AstrBot Provider 角
 - BOSS 模板：输入“布置一下公司，迎接春节”或“整理工位”，执行可撤销的本地布置。
 - 定向指令：选择一位员工后直接下达指令；例如让主管巡查公司，会沿办公区、会议室和茶水间循环巡查，并自动打开大屏跟拍。
 - 虚拟董事长：点「亲自操控董事长」，使用 WASD、方向键或屏幕方向键行走；Enter 聚焦发言框，Esc 退出操控。可用房间选择器更换楼层或前往室外。发言会在董事长附近显示为文字气泡，并写入活动记录。指令台将目标选为「虚拟董事长」也是同一种发言方式，不会自动调用模型或发出站外消息。自由走动的位置属于当前浏览器标签页（若宿主允许标签页存储，同页刷新可恢复）；指定房间和发言仍由 AstrBot 保存。
+- 第一人称：点画面上方的「第一人称」，从董事长眼睛的高度看办公室。拖动画面转头（手机可直接拖动），WASD、方向键或屏幕方向键按当前视角移动。滚轮调视野，Enter 发言；点「切回第三人称」继续操控，或按 Esc 退出。无需鼠标锁定；也可用 Q/E 左右转和 R/F 抬头、低头。
 - 董事长巡楼：选「全楼巡视」或「一楼公共设施」，董事长沿可通行路线逐站走动、通过电梯换层，画面跟拍并显示进度。可随时停止、按 Esc 或亲自接管。巡楼只在当前 3D 页面运行，不调用模型，也不写入公司活动。
 - 真正的工作区页签：办公室大屏、员工工位、指令与任务、公司设置、动态档案分开展示；公司名称、主题与营业开关位于公司设置页。
 
@@ -66,7 +67,7 @@ AstrBot 的可装修机器人公司控制台。它把多个 AstrBot Provider 角
 
 ## 验证
 
-在插件目录运行 `python -m unittest discover -s tests` 和 `node --test tests/test_office_layout.mjs`。安装 Playwright 和 Chromium 后，可用 `node tests/office_browser.cjs` 检查 WebGL、键盘走动、发言与房间路线；该测试使用模拟 Bridge 和真实公司核心，不需要连接 Provider。也可设置 `CHROMIUM` 指向已有 Chromium。运行 `node tests/test_chairman_tour.cjs` 可检查巡楼、停止、到达与无 Bridge 写入。
+在插件目录运行 `python -m unittest discover -s tests` 和 `node --test tests/test_office_layout.mjs`。安装 Playwright 和 Chromium 后，可用 `node tests/office_browser.cjs` 检查 WebGL、键盘走动、发言与房间路线；该测试使用模拟 Bridge 和真实公司核心，不需要连接 Provider。也可设置 `CHROMIUM` 指向已有 Chromium。运行 `node tests/test_chairman_tour.cjs` 可检查巡楼、停止、到达与无 Bridge 写入。`node tests/test_first_person_browser.cjs` 可检查眼高、转向、走动、退出和屋顶视角。
 
 ## 许可证
 

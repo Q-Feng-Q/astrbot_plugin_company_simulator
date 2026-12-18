@@ -315,9 +315,25 @@
     renderer3d?.setFollow("chairman");
     $("followSceneLabel").textContent="跟随虚拟董事长 · 自动切换场景";
   }
+  function syncChairmanView(enabled) {
+    $("chairmanFirstPerson").setAttribute("aria-pressed", String(enabled));
+    $("chairmanFirstPerson").textContent=enabled?"切回第三人称":"第一人称";
+    $("officeScene").classList.toggle("first-person",enabled);
+    $("chairmanViewMode").textContent=enabled?"第一人称 · 拖动画面转头":"第三人称";
+  }
+  function toggleChairmanView() {
+    if(!renderer3d || renderer3d.lost) return;
+    if(renderer3d.firstPerson) {
+      renderer3d.setFirstPerson(false);
+      renderer3d.canvas.focus({preventScroll:true});
+      return;
+    }
+    if(setChairmanDriving(true) && !renderer3d.setFirstPerson(true)) toast("当前无法开启第一人称",true);
+  }
   function setChairmanDriving(enabled, focus=true) {
     if (enabled && (!renderer3d || renderer3d.lost || !chairmanData())) return false;
     if (enabled && editing) { toast("请先完成装修，再操控董事长"); return false; }
+    if(!enabled && renderer3d?.firstPerson) renderer3d.setFirstPerson(false);
     chairmanDriving=enabled;
     clearChairmanInput();
     renderer3d?.setChairmanDriving(enabled);
@@ -335,6 +351,7 @@
     $("chairmanSay").focus();
   }
   function wireChairmanDriving() {
+    $("chairmanFirstPerson").onclick=toggleChairmanView;
     $("chairmanDrive").onclick=()=>setChairmanDriving(!chairmanDriving);
     $("chairmanDriveStop").onclick=()=>setChairmanDriving(false);
     $("chairmanDriveSpeak").onclick=focusChairmanSpeech;
@@ -763,6 +780,7 @@
             onSeat:seat=>seatClick(seat),
             onMove:async(seat,pos)=>{const layout=copy(state.layout);layout[seat]=pos;await act("scene",{layout});},
             onDrag:value=>dragging=value,
+            onFirstPersonChange:syncChairmanView,
             onStatus:message=>{ if (chairmanDriving&&renderer3d?.lost) setChairmanDriving(false,false); toast(message); },
             onChairmanTour:({result,index,total,scene,arrived})=>{
               const running=result==="running";
@@ -794,6 +812,7 @@
           $("directorBar").hidden=false;
           $("flatTeamOfficeControl").hidden=true;
           $("chairmanDrive").hidden=false;
+          $("chairmanFirstPerson").hidden=false;
           $("chairmanTourControls").hidden=false;
           $("chairmanTourProgress").hidden=false;
           $("chairmanDriveHint").hidden=false;

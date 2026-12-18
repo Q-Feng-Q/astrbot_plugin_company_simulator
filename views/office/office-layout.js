@@ -66,6 +66,7 @@ const WALLS=FLOOR_Y.map((_,f)=>{
   }
   return result;
 });
+export const campusWallSegments=floor=>WALLS[floor]||[];
 const mechanical=[.4,52,.4,8];
 const FIXTURES=[
   [[7,3,4,1],[7,24,5,1],[46,10,10,1],[43,25,4,2],[22,37.8,6,1.3],[42,36.6,6,2],[38.5,2.2,6,1],[48.4,2.2,4.5,1]],

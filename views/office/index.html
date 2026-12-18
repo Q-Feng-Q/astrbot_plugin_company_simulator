@@ -66,6 +66,7 @@
               <label>镜头跟随 <select id="followEmployee"><option value="">不跟随</option></select></label>
               <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
               <button type="button" class="btn-primary" id="chairmanDrive" aria-pressed="false" hidden>亲自操控董事长</button>
+              <button type="button" class="btn-soft" id="chairmanFirstPerson" aria-label="第一人称视角" aria-pressed="false" aria-controls="officeScene" title="以董事长的视角查看办公室" hidden>第一人称</button>
               <span class="director-status" id="followSceneLabel">全景视角</span>
             </div>
             <div class="campus-nav" role="group" aria-label="浏览公司场景">
@@ -82,6 +83,7 @@
           </div>
           <div class="view-controls-top" id="flatTeamOfficeControl"><label>查看 2F 团队办公室 <select id="flatTeamOffice"></select></label></div>
           <div id="officeScene" class="office-scene" data-style="cozy">
+            <div class="chairman-crosshair" aria-hidden="true"></div>
             <div class="scene-mode"><i></i><span id="renderMode">兼容场景</span><small>MINIATURE WORLD</small></div>
             <div class="camera-tools" aria-label="3D 视角控制"><button data-camera="default" title="透视视角" aria-label="透视视角">透视</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">俯视</button><span></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
             <div class="sun-glow"></div>
@@ -97,7 +99,7 @@
           </div>
           <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工查看档案　·　</span>场景动画不会触发模型调用</span></div>
           <div id="chairmanDriveBar" class="chairman-drive-bar" hidden>
-            <span><b>正在操控董事长</b><small>WASD / 方向键 · Enter 发言 · Esc 退出</small></span>
+            <span><b>正在操控董事长 <span id="chairmanViewMode">第三人称</span></b><small>WASD / 方向键 · Enter 发言 · Esc 退出</small></span>
             <div class="chairman-dpad" role="group" aria-label="按住方向键移动董事长">
               <button type="button" data-drive="up" aria-label="往前走">↑</button>
               <button type="button" data-drive="left" aria-label="往左走">←</button>
@@ -133,7 +135,7 @@
             <button type="button" class="btn-soft" id="chairmanTourStop" disabled>停止巡楼</button>
           </div></div>
           <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
-          <p id="chairmanDriveHint" class="hint" hidden>用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
+          <p id="chairmanDriveHint" class="hint" hidden>选择第一人称后，拖动画面转头。用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
           <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
         </div>
       </section>
