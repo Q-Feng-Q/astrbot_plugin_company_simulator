@@ -168,13 +168,15 @@ import { ChairmanTour } from "./chairman-tour.js";
           float bounce=max(dot(n,vec3(.76,.23,-.61)),0.0);
           float sky=n.y*.5+.5;
           float edge=1.0-max(dot(n,viewDir),0.0);
-          float spec=max(dot(n,normalize(sun+viewDir)),0.0);
+          float spec=clamp(dot(n,normalize(sun+viewDir)),0.0,1.0);
           vec3 albedo=vC.rgb;
           float roofPane=float(uRoofGlass&&within&&
             (distance(albedo,vec3(0.51,0.69,0.73))<0.006||material>4.5&&material<5.5));
           if(roofPane>0.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;
           float distanceToEye=length(eye);
           float close=1.0-smoothstep(11.0,31.0,distanceToEye);
+          // Reuse the atlas sample for local finish variation, fading with the grain.
+          float grain=0.0;
           if(close>.005&&material>.5&&material<4.5){
             float wood=1.0-step(1.5,material), stone=step(1.5,material)*(1.0-step(2.5,material));
             float fabric=step(3.5,material);
@@ -187,10 +189,11 @@ import { ChairmanTour } from "./chairman-tour.js";
               // tiles bleeding into the near-field mip levels.
               vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
               float luma=dot(texel,vec3(.2126,.7152,.0722));
-              float strength=mix(.49,.78,wood);
-              strength=mix(strength,.52,stone);
-              strength=mix(strength,.54,fabric);
-              albedo*=1.0+clamp((luma-.54)*strength,-.28,.24)*detail;
+              grain=clamp(luma-.54,-.36,.31)*detail;
+              float strength=.52+.39*wood+.10*stone+.15*fabric;
+              albedo*=1.0+grain*strength;
+              // Keep a little of the warm/cool variation in the wood photograph.
+              albedo*=1.0+(texel-luma)*(.32*wood*detail);
             }else{
               // Neutral, cheap texture-like grain if the offline photo fails.
               vec2 uv=materialUV(vWorld,n,wood,stone,fabric);
@@ -214,10 +217,31 @@ import { ChairmanTour } from "./chairman-tour.js";
             vec3 reflection=mix(vec3(.22,.28,.28),vec3(.69,.79,.84),horizon);
             reflection=mix(reflection,vec3(.46,.54,.55),skyline*.22);
             lit=mix(lit,reflection,reflected)+pow(spec,42.0)*.055;
+          }else if(material>5.5&&material<6.5){
+            // Satin metal picks up a soft band of window light above the horizon.
+            float ry=reflect(-viewDir,n).y;
+            vec3 room=mix(vec3(.22,.20,.18),vec3(.74,.81,.88),smoothstep(-.25,.35,ry));
+            room+=vec3(.21,.22,.23)*(1.0-smoothstep(.02,.18,abs(ry-.24)));
+            lit=mix(lit,room*mix(albedo,vec3(1.),.24+.58*edge*edge),.46+.28*edge);
+            lit+=vec3(1.,.96,.9)*pow(spec,56.)*.22*direct;
+          }else if(material>3.5&&material<4.5){
+            // Fibres scatter most strongly at grazing angles, without a hard glint.
+            lit+=mix(albedo,vec3(.94,.96,1.),.52)*edge*edge*(.045+.085*direct+.035*sky);
           }else{
-            float gloss=material>5.5&&material<6.5?.105:material>3.5?.012:.033;
-            float roughness=material>5.5&&material<6.5?31.0:material>3.5?10.0:22.0;
-            lit+=vec3(1.0,.94,.86)*pow(spec,roughness)*gloss*direct;
+            float gloss=material>3.5?.012:.033;
+            float exponent=material>3.5?10.0:22.0;
+            if(material>.5&&material<2.5){
+              // Varnish and polished stone reflect more sky across shallow angles.
+              float finish=clamp(.55+grain*1.3,0.,1.);
+              float stone=step(1.5,material);
+              exponent=24.+finish*34.+stone*14.;
+              gloss=.037+.072*finish+.024*stone;
+              lit=mix(lit,vec3(.74,.81,.88),sky*edge*edge*(.065+.12*finish));
+            }else if(material>2.5&&material<3.5){
+              gloss=.014;
+              exponent=9.;
+            }
+            lit+=vec3(1.0,.94,.86)*pow(spec,exponent)*gloss*direct;
           }
           if(material>8.5)lit=mix(lit,albedo,.40);
           gl_FragColor=vec4(clamp(lit*uLight,0.0,1.0),1.0);
@@ -453,28 +477,70 @@ import { ChairmanTour } from "./chairman-tour.js";
     personMesh(person,index) {
       const a=empty(),{chairman,skin,hair,jacket,trousers}=this.wardrobe(person,index);
       // Model faces -Z. Keep adult proportions instead of scaling up the head to identify roles.
-      this.sphere(a,0,.85,.015,.175,.14,.119,trousers,10,7);
-      this.sphere(a,0,1.075,.012,.193,.26,.122,jacket,14,10);
-      this.sphere(a,0,1.21,.015,.235,.14,.127,jacket,12,8);
-      this.cylinder(a,[0,1.29,.003],[0,1.445,.003],.056,skin,10);
-      this.sphere(a,0,1.525,.005,.114,.149,.107,skin,16,11);
-      this.sphere(a,0,1.478,-.017,.093,.084,.094,skin,12,9);
-      this.sphere(a,0,1.601,.019,.117,.087,.101,hair,14,8);
-      this.sphere(a,0,1.554,.072,.115,.101,.051,hair,12,8);
-      for(const x of [-.111,.111])this.sphere(a,x,1.507,.003,.022,.034,.021,skin,8,5);
-      for(const x of [-.042,.042]){
-        this.sphere(a,x,1.538,-.097,.02,.010,.009,[.83,.81,.77],8,5);
-        this.sphere(a,x,1.538,-.105,.007,.008,.004,[.15,.12,.10],8,5);
-        this.box(a,x,1.561,-.099,.034,.006,.008,hair);
+      // Elliptical cross sections [height, width radius, depth radius, depth offset].
+      // Derive the normals from adjacent rings so the jaw and shoulders taper smoothly.
+      const profile=(rings,col)=>{
+        const rows=rings.map(([y,w,d,z],i)=>{
+          const lo=rings[Math.max(0,i-1)],hi=rings[Math.min(rings.length-1,i+1)];
+          return Array.from({length:16},(_,k)=>{
+            const angle=k*Math.PI/8,x=Math.sin(angle),f=-Math.cos(angle);
+            const tangent=[-w*f,0,d*x],rise=[x*(hi[1]-lo[1]),hi[0]-lo[0],f*(hi[2]-lo[2])+hi[3]-lo[3]];
+            return {p:[w*x,y,z+d*f],n:norm(cross(rise,tangent))};
+          });
+        });
+        for(let i=1;i<rows.length;i++)for(let k=0;k<16;k++){
+          const next=(k+1)%16;
+          this.smoothQuad(rows[i-1][k],rows[i][k],rows[i][next],rows[i-1][next],col,a);
+        }
+      };
+      this.material("fabric",()=>{
+        this.sphere(a,0,.85,.015,.175,.14,.119,trousers,10,7);
+        profile([[.825,.17,.113,.008],[.85,.181,.122,.006],[1.01,.158,.108,.005],
+          [1.16,.193,.126,.003],[1.24,.222,.119,.009],[1.285,.208,.094,.013],
+          [1.33,.084,.07,.006],[1.335,.05,.05,0]],jacket);
+        for(const side of [-1,1]){
+          this.sphere(a,side*.199,1.228,0,.066,.064,.076,jacket,10,6);
+          this.quad([side*.04,1.267,-.123],[side*.083,1.317,-.069],[side*.05,1.355,-.043],
+            [0,1.337,-.064],[.89,.88,.84],[side*.3,.42,-.86],a);
+        }
+      });
+      this.cylinder(a,[0,1.29,.003],[0,1.466,.003],.053,mix(skin,[.38,.18,.12],.14),10);
+      profile([[1.406,.013,.023,-.067],[1.419,.044,.058,-.041],[1.449,.073,.082,-.017],
+        [1.502,.092,.102,.002],[1.536,.091,.102,.005],[1.582,.092,.106,.004],
+        [1.626,.082,.089,.012],[1.657,.045,.047,.014]],skin);
+      // Off-centre part and crown, with a longer cut for some employees.
+      const part=index%2?-1:1;
+      this.sphere(a,0,1.606,.02,.101,.072,.111,hair,14,8);
+      this.sphere(a,0,1.557,.071,.095,.105,.054,hair,12,8);
+      this.sphere(a,part*.024,1.623,-.058,.08,.047,.057,mix(hair,[.49,.37,.27],.15),12,6);
+      if(!chairman&&index%3===1)this.sphere(a,0,1.459,.092,.108,.158,.059,hair,10,7);
+      for(const side of [-1,1]){
+        const x=side*.035;
+        this.sphere(a,side*.091,1.501,.003,.015,.031,.019,mix(skin,[.72,.29,.21],.15),8,5);
+        this.sphere(a,side*.087,1.567,.002,.014,.058,.052,hair,8,5);
+        this.sphere(a,x,1.529,-.09,.018,.007,.008,[.82,.79,.74],8,5);
+        this.sphere(a,x,1.529,-.097,.006,.006,.003,[.15,.12,.10],8,5);
+        this.sphere(a,x-.002,1.531,-.1,.0015,.0015,.001,[.97,.95,.9],5,3);
+        this.sphere(a,x,1.546,-.093,.019,.0035,.005,hair,8,4);
       }
-      this.sphere(a,0,1.505,-.105,.018,.029,.024,skin,8,6);
-      this.box(a,0,1.467,-.111,.035,.006,.009,mix(skin,[.37,.17,.16],.45));
+      this.sphere(a,0,1.508,-.098,.011,.028,.015,skin,8,6);
+      this.sphere(a,0,1.491,-.107,.014,.011,.014,mix(skin,[.8,.4,.3],.14),8,5);
+      this.sphere(a,0,1.462,-.1,.022,.005,.006,mix(skin,[.45,.16,.15],.52),10,4);
       if(chairman){
         const shirt=[.85,.86,.83],lapel=mix(jacket,[.59,.61,.63],.15);
-        this.box(a,0,1.22,-.12,.119,.185,.024,shirt);
-        for(const side of [-1,1])this.cylinder(a,[side*.105,1.292,-.10],[side*.034,1.125,-.136],.025,lapel,8);
-        this.box(a,0,1.185,-.143,.028,.161,.017,[.49,.23,.21]);
-        this.sphere(a,0,1.268,-.144,.024,.02,.013,[.49,.23,.21],8,5);
+        this.material("fabric",()=>{
+          for(const s of [-1,1]){
+            const n=[s*.22,.16,-.96];
+            this.quad([0,1.335,-.069],[s*.075,1.31,-.084],[s*.044,1.23,-.124],[0,1.225,-.13],shirt,n,a);
+            this.quad([0,1.225,-.13],[s*.044,1.23,-.124],[s*.009,1.105,-.124],[0,1.1,-.126],shirt,n,a);
+            this.quad([s*.08,1.318,-.075],[s*.126,1.265,-.096],[s*.084,1.246,-.115],[s*.045,1.245,-.125],lapel,n,a);
+            this.quad([s*.045,1.245,-.125],[s*.11,1.246,-.108],[s*.012,1.085,-.123],[0,1.082,-.129],lapel,n,a);
+          }
+          const silk=[.49,.19,.18],front=[0,.14,-.99];
+          this.quad([-.022,1.326,-.085],[.022,1.326,-.085],[.011,1.291,-.114],[-.011,1.291,-.114],silk,front,a);
+          this.quad([-.011,1.291,-.114],[.011,1.291,-.114],[.016,1.215,-.135],[-.016,1.215,-.135],silk,front,a);
+          this.quad([-.016,1.215,-.135],[.016,1.215,-.135],[.007,1.11,-.13],[-.007,1.11,-.13],silk,front,a);
+        });
         this.box(a,-.145,1.224,-.10,.055,.012,.013,[.73,.65,.45]);
       }else this.box(a,-.103,1.224,-.113,.049,.021,.01,this.palette.surface);
       return this.upload(a);
@@ -1093,9 +1159,11 @@ import { ChairmanTour } from "./chairman-tour.js";
             }
           }
           if(hand[1]>1.04){elbow[0]=side*.30;elbow[1]=1.055;elbow[2]=-.105;}
-          this.cylinder(arms,shoulder,elbow,.053,jacket,8);
           const wrist=add(mul(elbow,.16),mul(hand,.84));
-          this.cylinder(arms,elbow,wrist,.042,jacket,8);
+          this.material("fabric",()=>{
+            this.cylinder(arms,shoulder,elbow,.053,jacket,8);
+            this.cylinder(arms,elbow,wrist,.042,jacket,8);
+          });
           if(chairman)this.cylinder(arms,wrist,hand,.035,[.83,.84,.8],8);
           this.sphere(arms,...hand,.037,.047,.035,skin,8,5);
           if(!onFoot&&side===1&&(e.status==="break"||(actionIndex>=0&&action?.key==="coffee")))this.cylinder(arms,[hand[0],hand[1]-.01,hand[2]-.03],[hand[0],hand[1]+.105,hand[2]-.03],.042,this.palette.surface,9);

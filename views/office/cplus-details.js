@@ -4,14 +4,18 @@ import { FLOOR_Y } from "./office-layout.js";
 function painter(r,a,y) {
   return {
     mat:(kind,fn)=>r.material?r.material(kind,fn):fn(),
+    lens(x,h,z,w,ht,d){
+      const on=r.state?.lights_on!==false;
+      this.mat(on?"screen":"glass",()=>this.box(x,h,z,w,ht,d,on?amber:opal));
+    },
     box:(x,h,z,w,ht,d,c)=>r.box(a,x,y+h,z,w,ht,d,c),
     sphere:(x,h,z,w,ht,d,c)=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5),
     post:(x,h,z,toX,toH,toZ,rad,color)=>r.cylinder(a,[x,y+h,z],[toX,y+toH,toZ],rad,color,8)
   };
 }
 const graphite=[.22,.26,.25], mortar=[.65,.64,.59], concrete=[.70,.69,.64], ivory=[.91,.89,.78];
-const bronze=[.49,.39,.24], amber=[.98,.83,.51], soil=[.31,.34,.25];
-const glass=[.51,.64,.69], highlight=[.78,.86,.88], plaster=[.79,.77,.71];
+const bronze=[.55,.42,.27], amber=[1,.86,.62], opal=[.67,.69,.66], soil=[.29,.24,.18];
+const glass=[.48,.61,.67], clerestory=[.66,.76,.79], plaster=[.79,.77,.71];
 const leaves=[[.24,.36,.22],[.32,.47,.27],[.37,.51,.32],[.43,.56,.37]];
 
 function paving(o,x0,x1,z0,z1,step=2.2,color=mortar,y=.049){
@@ -28,10 +32,15 @@ function foliage(o,x,z,scale){
     o.sphere(x+Math.cos(w)*scale*spread,scale*(1.17+i*.061),z+Math.sin(w)*scale*spread,scale*(.32+i%3*.048),scale*.29,scale*.31,leaves[(i+1)%leaves.length]);}});
 }
 function bollard(o,x,z){
-  o.mat("metal",()=>{o.post(x,.045,z,x,.37,z,.093,graphite);o.box(x,.376,z,.146,.048,.147,amber);o.post(x,.40,z,x,.43,z,.093,graphite);});
+  o.mat("metal",()=>{o.post(x,.045,z,x,.35,z,.093,graphite);o.post(x,.40,z,x,.43,z,.093,graphite);});
+  o.lens(x,.375,z,.13,.05,.13);
 }
 function stepLights(o,x0,x1,z){
-  for(let x=x0;x<x1;x+=4.2)o.mat("metal",()=>{o.box(x,.103,z,.21,.093,.106,graphite);o.box(x,.137,z-.022,.12,.038,.067,amber);});
+  for(let x=x0;x<x1;x+=4.2){
+    o.mat("metal",()=>o.box(x,.103,z,.21,.093,.106,graphite));
+    // Expose the diffuser on the path side without intersecting the housing top.
+    o.lens(x,.11,z-.056,.145,.043,.012);
+  }
 }
 // A full-height back window wall gives room views a believable envelope. Only
 // the existing north boundary is treated this way; camera-side cutaway walls stay low.
@@ -41,12 +50,15 @@ function northGlazing(o,x0,x1) {
     o.box((x0+x1)/2,1.19,.15,x1-x0,.093,.31,ivory);
   });
   for(let x=x0+.13;x<x1-.18;x+=2.20){
-    const w=Math.min(2.1,x1-x-.08),mid=x+w/2;
-    o.mat("glass",()=>o.box(mid,2.05,.075,w,1.67,.05,glass));
+    // Reuse the old highlight strip for a lighter sky-facing transom.
+    const w=Math.min(2.20,x1-x),mid=x+w/2;
+    o.mat("glass",()=>{
+      o.box(mid,1.845,.075,w,1.25,.05,glass);
+      o.box(mid,2.66,.075,w,.38,.05,clerestory);
+    });
     o.mat("metal",()=>{
       o.box(x,2.045,.128,.065,1.71,.089,graphite);
       o.box(mid,2.47,.129,w,.039,.075,graphite);
-      o.box(mid,2.71,.128,w,.02,.05,highlight);
     });
   }
 }
@@ -64,7 +76,7 @@ export function buildDetails(r,a,f){
     // wheel stops and the zebra crossing by the canopy actually read from above.
     for(let z=26.7;z<41.65;z+=2.0){
       o.box(-5.9,.112,z,.074,.013,.68,ivory);
-      if(Math.abs(z-30)>1.5)o.box(-12.02,.142,z,.19,.12,1.18,graphite);
+      if(Math.abs(z-30)>1.5)o.mat("concrete",()=>o.box(-12.02,.142,z,.19,.12,1.18,graphite));
     }
     for(let x=-3.38;x<-.2;x+=.49)o.box(x,.144,30,.21,.017,1.68,ivory);
     for(const x of [20.03,24.23])bollard(o,x,41.5);
