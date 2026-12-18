@@ -216,7 +216,11 @@
           <fieldset id="weekdays"><legend>工作日</legend></fieldset>
           <div class="form-row"><label>每日调用上限<input type="number" name="daily_limit" min="0" max="1000" required /></label><label>每小时调用上限<input type="number" name="hourly_limit" min="0" max="100" required /></label><label>每员工每日上限<input type="number" name="employee_limit" min="0" max="1000" required /></label><label>会议每日上限<input type="number" name="meeting_limit" min="0" max="1000" required /></label></div>
           <div class="form-row"><label>每次输出 Token 上限<input type="number" name="max_tokens" min="128" max="4096" required /></label><label>调用超时（秒）<input type="number" name="timeout" min="15" max="300" required /></label><label>日常事件每日上限<input type="number" name="event_limit" min="0" max="200" required /></label><label class="check"><input type="checkbox" name="reduced_motion" />减少动画</label></div>
-          <button class="btn-primary">保存工作策略</button><p class="hint">额度以实际发起的调用尝试计数（失败也计入）。下班或暂停后，当前步骤完成才停止后续调用；工作强度不会提高硬额度。当前不估算费用。</p>
+          <div class="policy-actions">
+            <button type="submit" class="btn-primary">保存工作策略</button>
+            <button type="button" id="policyDiscard" class="btn-soft" disabled>撤销未保存修改</button>
+            <span id="policyDraftStatus" class="hint" role="status" aria-live="polite"></span>
+          </div><p class="hint">额度以实际发起的调用尝试计数（失败也计入）。下班或暂停后，当前步骤完成才停止后续调用；工作强度不会提高硬额度。当前不估算费用。</p>
         </form>
       </section>
       </section>

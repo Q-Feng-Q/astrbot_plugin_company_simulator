@@ -977,8 +977,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       this.canvas.dataset.rendered="true";
     }
     request() {
-      if(this.disposed||this.lost||document.hidden||!this.visible||this.raf)return;
-      this.raf=requestAnimationFrame(now=>{this.raf=null;if(document.hidden||!this.visible||this.lost)return;
+      if(this.disposed||this.suspended||this.lost||document.hidden||!this.visible||this.raf)return;
+      this.raf=requestAnimationFrame(now=>{this.raf=null;if(this.disposed||this.suspended||document.hidden||!this.visible||this.lost)return;
         if(now-this.lastFrame>=33){this.lastFrame=now;this.render(now);}
         else {this.request();return;}
         if((this.motion&&this.actorList().some(e=>!['off','away'].includes(e.status)))||
@@ -1032,7 +1032,23 @@ import { ChairmanTour } from "./chairman-tour.js";
       on(document,"visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(this.raf);this.raf=null;}else this.request();});
       on(c,"webglcontextlost",e=>{e.preventDefault();this.setFirstPerson(false);this.lost=true;this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
       on(c,"webglcontextrestored",()=>{try{this.initGL();this.lost=false;this.update(this.state,this.theme);this.callbacks.onStatus?.("3D 场景已恢复");}catch(error){this.callbacks.onStatus?.("3D 恢复失败，请刷新页面");}});
-      on(window,"pagehide",()=>{this.rememberChairmanPosition();this.dispose();});
+      on(window,"pagehide",event=>{
+        this.rememberChairmanPosition();
+        if(!event.persisted){this.dispose();return;}
+        // The back/forward cache restores this same document and listeners.
+        // Pause work, but do not remove its canvas or release the WebGL scene.
+        this.suspended=true;
+        cancelAnimationFrame(this.raf);this.raf=null;
+        this.chairmanInput=[0,0];this.chairmanStep=null;
+        this.pointers.clear();
+        if(this.drag)this.cancelDrag();
+      });
+      on(window,"pageshow",event=>{
+        if(!event.persisted)return;
+        this.suspended=false;
+        this.lastFrame=0;this.lastRender=0;this.lastCameraAt=0;
+        this.request();
+      });
     }
     setView(view){if(this.firstPerson&&(view==="in"||view==="out")){this.firstPersonFov=clamp(this.firstPersonFov+(view==="in"?-5:5),54,82);this.request();return;}if(this.firstPerson)this.setFirstPerson(false);if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
     setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}

@@ -392,3 +392,7 @@ body[data-style="festival"] .office-scene::after { content:"✦　✿　✦";pos
 .custom-tour-actions button,.custom-tour-add button{min-height:44px}
 .custom-tour-actions button{min-width:44px}
 @media(max-width:450px){.custom-tour-add{grid-template-columns:1fr}.custom-tour-add button{justify-self:start}}
+
+.policy-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.policy-actions .hint{margin:0}
+@media(max-width:650px){.policy-actions button{min-height:44px}}

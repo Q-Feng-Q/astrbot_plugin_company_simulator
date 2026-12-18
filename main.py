@@ -205,10 +205,11 @@ class CompanySimulatorPlugin(Star):
                     job.update(status="blocked", reason=str(exc))
                     self.company.persist()
                     return
-                job["attempts"] += 1
+                except OSError:
+                    logger.error("[company] 无法保存任务额度预留，未调用 Provider")
+                    return
                 policy = dict(self.company.state["policy"])
                 token_cap = min(policy["max_tokens"], {"relaxed": 512, "normal": 1024, "busy": 2048}[policy["intensity"]])
-                self.company.persist()
             response = await asyncio.wait_for(provider.text_chat(
                 prompt=prompt, contexts=[],
                 system_prompt=(f"你是虚拟公司的 {person['name']}，岗位 {person['title']}。{duty}\n"

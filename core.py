@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.3"
+VERSION = "0.8.4"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -388,20 +388,28 @@ class Company:
             raise ValueError(reason)
         p = self.state["policy"]; usage = self.state["usage"]; local = self.local_time()
         day, hour = local.strftime("%Y-%m-%d"), local.strftime("%Y-%m-%dT%H%z")
-        current = usage["days"].setdefault(day, {"calls": 0, "employees": {}, "meetings": 0})
-        count = current["employees"].get(person["id"], 0)
+        if job["attempts"] >= 20:
+            raise ValueError("步骤尝试已达到 20 次上限")
+        count = usage["days"].get(day, {}).get("employees", {}).get(person["id"], 0)
         if count >= p["employee_limit"]:
             raise ValueError("该员工每日调用额度已用尽")
-        current["calls"] += 1
-        current["employees"][person["id"]] = count + 1
-        current["meetings"] += int(job.get("kind") == "meeting")
-        usage["hours"][hour] = usage["hours"].get(hour, 0) + 1
-        usage["days"] = dict(sorted(usage["days"].items())[-32:])
-        usage["hours"] = dict(sorted(usage["hours"].items())[-72:])
-        job.update(status="running", active_employee=person["id"], reason="")
-        self.state["life"].pop(person["id"], None)
-        self.activity(f"{person['name']}开始处理：{job['title']}", "model", person["id"])
-        self.persist()  # Persist the reservation before any external request.
+        original = copy.deepcopy(self.state)
+        try:
+            current = usage["days"].setdefault(day, {"calls": 0, "employees": {}, "meetings": 0})
+            current["calls"] += 1
+            current["employees"][person["id"]] = count + 1
+            current["meetings"] += int(job.get("kind") == "meeting")
+            usage["hours"][hour] = usage["hours"].get(hour, 0) + 1
+            usage["days"] = dict(sorted(usage["days"].items())[-32:])
+            usage["hours"] = dict(sorted(usage["hours"].items())[-72:])
+            job.update(status="running", active_employee=person["id"], reason="", attempts=job["attempts"] + 1)
+            self.state["life"].pop(person["id"], None)
+            self.activity(f"{person['name']}开始处理：{job['title']}", "model", person["id"])
+            # The attempt counter and quota reservation must survive or roll back together.
+            self.persist()
+        except Exception:
+            self.state = original
+            raise
 
     def employee(self, raw):
         if not isinstance(raw, dict):

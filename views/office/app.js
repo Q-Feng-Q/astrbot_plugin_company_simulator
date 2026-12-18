@@ -724,13 +724,25 @@ import { createCustomTour } from "./custom-tour.js";
       }
     }
   }
+  let policyDraftVersion=0, policySaving=false;
+  function setPolicyDirty(dirty) {
+    policyDirty=dirty;
+    $("policyDiscard").disabled=!dirty||policySaving;
+    const label=dirty?"有未保存的工作策略修改":"";
+    if($("policyDraftStatus").textContent!==label)$("policyDraftStatus").textContent=label;
+  }
   function fillPolicy() {
     if (policyDirty) return;
     for (const [key,value] of Object.entries({...state.policy,mode:state.mode,ambience:state.ambience,reduced_motion:state.reduced_motion})) {
       const control = $("policyForm").elements.namedItem(key);
-      if (control) { if (control.type === "checkbox") control.checked = value; else control.value = value; }
+      if (control) {
+        if (control.type === "checkbox") control.checked = value;
+        else if(control.value!==String(value))control.value = value;
+      }
     }
-    $("weekdays").innerHTML = '<legend>工作日</legend>' + ["一","二","三","四","五","六","日"].map((day,i) => '<label><input type="checkbox" value="' + i + '"' + (state.policy.weekdays.includes(i)?' checked':'') + ' />周' + day + '</label>').join("");
+    const weekdays=$("weekdays");
+    if(!weekdays.querySelector("input")) weekdays.insertAdjacentHTML("beforeend",["一","二","三","四","五","六","日"].map((day,i)=>'<label><input type="checkbox" value="'+i+'" />周'+day+'</label>').join(""));
+    for(const input of weekdays.querySelectorAll("input"))input.checked=state.policy.weekdays.includes(Number(input.value));
   }
   function openEmployee(person, seat = "") {
     const used = new Set(state.employees.filter(p => p.id !== person?.id).map(p=>p.seat_id));
@@ -908,8 +920,29 @@ import { createCustomTour } from "./custom-tour.js";
     });
     $("taskForm").onsubmit=async e=>{ e.preventDefault(); if(await act("task",{title:$("taskTitle").value,employee_id:$("taskOwner").value,kind:$("taskKind").value})) { $("taskTitle").value=""; toast("任务已加入队列"); } };
     $("meetingForm").onsubmit=async e=>{ e.preventDefault(); if(await act("meeting",{title:$("meetingTitle").value,rounds:Number($("meetingRounds").value),roles:{pro:$("rolePro").value,con:$("roleCon").value,judge:$("roleJudge").value}})) { $("meetingTitle").value=""; toast("会议已加入队列"); } };
-    $("policyForm").oninput=()=>policyDirty=true;
-    $("policyForm").onsubmit=async e=>{ e.preventDefault(); const form=e.target, policy={}; for(const key of Object.keys(state.policy)) { const input=form.elements.namedItem(key); if(input) policy[key]=input.type==="number"?Number(input.value):input.value; } policy.weekdays=Array.from($("weekdays").querySelectorAll("input:checked"),i=>Number(i.value)); if(await act("settings",{policy,mode:form.elements.mode.value,ambience:form.elements.ambience.value,reduced_motion:form.elements.reduced_motion.checked})) { policyDirty=false; fillPolicy(); toast("工作策略已保存"); } };
+    $("policyForm").oninput=()=>{ policyDraftVersion++; setPolicyDirty(true); };
+    $("policyDiscard").onclick=()=>{
+      if(!state||policySaving)return;
+      setPolicyDirty(false); fillPolicy();
+      $("policyForm").elements.namedItem("timezone").focus({preventScroll:true});
+    };
+    $("policyForm").onsubmit=async e=>{
+      e.preventDefault();
+      if(policySaving)return;
+      const form=e.target, policy={}, version=policyDraftVersion, submit=form.querySelector("[type=submit]");
+      for(const key of Object.keys(state.policy)) {
+        const input=form.elements.namedItem(key);
+        if(input)policy[key]=input.type==="number"?Number(input.value):input.value;
+      }
+      policy.weekdays=Array.from($("weekdays").querySelectorAll("input:checked"),i=>Number(i.value));
+      policySaving=true; submit.disabled=true; setPolicyDirty(policyDirty);
+      try {
+        if(await act("settings",{policy,mode:form.elements.mode.value,ambience:form.elements.ambience.value,reduced_motion:form.elements.reduced_motion.checked})){
+          if(version===policyDraftVersion){setPolicyDirty(false);fillPolicy();}
+          toast("工作策略已保存");
+        }
+      } finally {policySaving=false;submit.disabled=false;setPolicyDirty(policyDirty);}
+    };
     document.addEventListener("visibilitychange",()=>{ hidden=document.hidden; document.body.classList.toggle("tab-hidden",hidden); if(!hidden) refresh(); });
     new ResizeObserver(()=>{ if(state&&!dragging) renderPeople(); }).observe($("officeScene"));
   }

@@ -99,6 +99,20 @@ function bridge() {
     await page.waitForFunction(()=>window.__office.firstPerson&&window.__office.cameraEye[1]>12.7);
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),3);
     assert.equal(await page.evaluate(()=>window.__office.gl.getError()),0);
+    // Send the same lifecycle events as a Back/Forward Cache roundtrip, to
+    // verify the live first-person canvas exists and can paint again afterward.
+    const cache=await page.evaluate(()=>{
+      const r=window.__office,canvas=r.canvas,gl=r.gl;
+      r.chairmanInput=[0,-1];
+      window.dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true}));
+      const frozen=r.suspended&&r.raf===null&&r.chairmanInput.every(v=>v===0);
+      delete canvas.dataset.rendered;
+      window.dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true}));
+      return {frozen,retained:r.canvas===canvas&&r.gl===gl&&canvas.isConnected,firstPerson:r.firstPerson};
+    });
+    assert.deepEqual(cache,{frozen:true,retained:true,firstPerson:true});
+    await page.locator("canvas[data-rendered=true]").waitFor();
+
     if(process.env.FIRST_PERSON_CAPTURE){
       const png=await page.evaluate(()=>{const r=window.__office;r.firstPersonYaw=1.16;r.firstPersonPitch=-.12;r.render(performance.now());return r.canvas.toDataURL("image/png").split(",")[1];});
       require("fs").writeFileSync(process.env.FIRST_PERSON_CAPTURE,Buffer.from(png,"base64"));

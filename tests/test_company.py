@@ -8,6 +8,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -173,6 +174,7 @@ class CoreTests(unittest.TestCase):
         recovered=Company(self.path,self.company.theme_dir)
         self.assertEqual(recovered.state['tasks'][0]['status'],'interrupted')
         self.assertEqual(recovered.usage_today()['calls'],1)
+        self.assertEqual(recovered.state['tasks'][0]['attempts'],1)
 
     def test_overnight_weekday(self):
         self.company.state['mode']='auto'
@@ -247,6 +249,22 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         job=self.task(); await self.plugin.execute(job['id'])
         self.assertEqual(job['status'],'review'); self.assertEqual(len(self.provider.calls),1)
         self.assertEqual(self.provider.calls[0]['max_tokens'],800)
+
+    async def test_reservation_write_failure_never_calls_provider_or_charges_quota(self):
+        job = self.task()
+        before = copy.deepcopy(self.c.state)
+        disk_before = self.c.path.read_bytes()
+        with patch.object(self.c, "persist", side_effect=OSError("disk unavailable")):
+            await self.plugin.execute(job["id"])
+        self.assertEqual(self.provider.calls, [])
+        self.assertEqual(self.c.state, before)
+        self.assertEqual(self.c.path.read_bytes(), disk_before)
+        await self.plugin.execute(job["id"])
+        saved = json.loads(self.c.path.read_text(encoding="utf-8"))
+        self.assertEqual(len(self.provider.calls), 1)
+        self.assertEqual(saved["tasks"][0]["attempts"], 1)
+        self.assertEqual(self.c.usage_today()["calls"], 1)
+        self.assertEqual(saved["revision"], before["revision"] + 2)  # one reservation and one completion
 
     async def test_no_calls_outside_schedule_or_when_paused(self):
         job=self.task(); self.c.state['mode']='closed'; await self.plugin.execute(job['id'])
