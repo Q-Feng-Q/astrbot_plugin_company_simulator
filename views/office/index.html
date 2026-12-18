@@ -50,15 +50,15 @@
       <section class="scene-card">
         <div class="scene-card-head">
           <div><div class="section-kicker">LIVE OFFICE <span class="live-dot"></span></div><h2>办公室现场</h2><p id="themeDescription">看看大家都在做什么</p></div>
-          <div class="scene-actions">
+          <div class="scene-actions" role="group" aria-label="办公室操作">
             <button type="button" class="btn-soft" id="findEmployeeShortcut">查找同事</button>
-            <button class="btn-soft" id="meetingButton">▦ <span>召开辩论</span></button>
-            <button class="btn-soft" id="interactionButton">✦ <span>安排互动</span></button>
-            <button class="btn-soft" id="coffeeButton">☕ <span>去茶水间</span></button>
-          <button class="btn-soft" id="decorateButton" aria-pressed="false">✿ <span>装修模式</span></button>
-          <button class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件">◌ <span>日常事件开</span></button>
-          <button class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事">✧</button>
-            <button class="btn-icon" id="resetCamera" hidden title="重置 3D 视角" aria-label="重置 3D 视角">⌖</button>
+            <button type="button" class="btn-soft" id="meetingButton"><span class="scene-action-glyph" aria-hidden="true">▦</span><span data-action-label>召开辩论</span></button>
+            <button type="button" class="btn-soft" id="interactionButton"><span class="scene-action-glyph" aria-hidden="true">✦</span><span data-action-label>安排互动</span></button>
+            <button type="button" class="btn-soft" id="coffeeButton"><span class="scene-action-glyph" aria-hidden="true">☕</span><span data-action-label>去茶水间</span></button>
+            <button type="button" class="btn-soft" id="decorateButton" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">✿</span><span data-action-label>装修模式</span></button>
+            <button type="button" class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件"><span class="scene-action-glyph" aria-hidden="true">◌</span><span data-action-label>日常事件开</span></button>
+            <button type="button" class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事"><span class="scene-action-glyph" aria-hidden="true">✧</span><span data-action-label>触发小事</span></button>
+            <button type="button" class="btn-icon" id="resetCamera" hidden title="重置 3D 视角" aria-label="重置 3D 视角"><span class="scene-action-glyph" aria-hidden="true">⌖</span><span data-action-label>重置视角</span></button>
           </div>
         </div>
         <div class="scene-frame">
@@ -228,7 +228,7 @@
     </main>
   </div>
 
-  <dialog id="employeeDialog" class="employee-dialog">
+  <dialog id="employeeDialog" class="employee-dialog" aria-labelledby="dialogTitle">
     <form method="dialog" id="employeeForm">
       <div class="dialog-head"><div><div class="section-kicker">TEAM MEMBER</div><h2 id="dialogTitle">添加一位同事</h2></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
       <input type="hidden" id="employeeId" />
@@ -244,15 +244,15 @@
       <div class="dialog-actions"><button type="button" class="btn-danger" id="deleteEmployee">移除同事</button><div><button type="button" class="btn-soft close-dialog">取消</button><button type="submit" class="btn-primary">保存</button></div></div>
     </form>
   </dialog>
-  <dialog id="decoDialog" class="employee-dialog"><h2 id="decoTitle">工位装饰</h2><div id="decoChoices" class="deco-choices"></div><button class="btn-soft close-dialog">关闭</button></dialog>
-  <dialog id="interactionDialog" class="employee-dialog interaction-dialog">
-    <div class="dialog-head"><div><div class="section-kicker">LITTLE TEAM MOMENTS</div><h2>安排一场办公室互动</h2><p>同事们会离开工位，完成后回到原来的位置。</p></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+  <dialog id="decoDialog" class="employee-dialog" aria-labelledby="decoTitle"><h2 id="decoTitle">工位装饰</h2><div id="decoChoices" class="deco-choices"></div><button class="btn-soft close-dialog">关闭</button></dialog>
+  <dialog id="interactionDialog" class="employee-dialog interaction-dialog" aria-labelledby="interactionDialogTitle">
+    <div class="dialog-head"><div><div class="section-kicker">LITTLE TEAM MOMENTS</div><h2 id="interactionDialogTitle">安排一场办公室互动</h2><p>同事们会离开工位，完成后回到原来的位置。</p></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
     <div id="interactionChoices" class="interaction-choices"></div>
     <p class="hint">纯场景动画，不调用模型；在“减少动画”开启时会暂停互动动画。</p>
   </dialog>
-  <dialog id="jobDialog" class="employee-dialog job-dialog"><div class="dialog-head"><h2>工作档案</h2><button class="close-dialog" aria-label="关闭">×</button></div><div id="jobDetails"></div><div id="jobActions" class="job-actions"></div></dialog>
+  <dialog id="jobDialog" class="employee-dialog job-dialog" aria-labelledby="jobDialogTitle"><div class="dialog-head"><h2 id="jobDialogTitle">工作档案</h2><button class="close-dialog" aria-label="关闭">×</button></div><div id="jobDetails"></div><div id="jobActions" class="job-actions"></div></dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <dialog id="confirmDialog" class="employee-dialog"><form method="dialog"><h2>确认操作</h2><p id="confirmMessage"></p><textarea id="confirmInput" rows="4" maxlength="1000" aria-label="修改意见" hidden></textarea><div class="dialog-actions"><button class="btn-soft" value="cancel">取消</button><button class="btn-primary" value="yes">确认</button></div></form></dialog>
+  <dialog id="confirmDialog" class="employee-dialog" aria-labelledby="confirmTitle"><form method="dialog"><h2 id="confirmTitle">确认操作</h2><p id="confirmMessage"></p><textarea id="confirmInput" rows="4" maxlength="1000" aria-label="修改意见" hidden></textarea><div class="dialog-actions"><button class="btn-soft" value="cancel">取消</button><button class="btn-primary" value="yes">确认</button></div></form></dialog>
   <script type="module" src="./office-3d.js"></script>
   <script type="module" src="./app.js"></script>
 </body>

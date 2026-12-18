@@ -92,7 +92,19 @@ import { createCustomTour } from "./custom-tour.js";
   const driveKeys = {KeyW:"up",ArrowUp:"up",KeyA:"left",ArrowLeft:"left",KeyS:"down",ArrowDown:"down",KeyD:"right",ArrowRight:"right"};
   const driveDirections = {up:[0,-1],left:[-1,0],down:[0,1],right:[1,0]};
 
-  function toast(message, bad = false) {
+  function toast(message, bad = false, dialog = null) {
+    if (bad && dialog?.open) {
+      let feedback=dialog.querySelector(".dialog-feedback");
+      if(!feedback){
+        feedback=document.createElement("p");
+        feedback.className="dialog-feedback";
+        feedback.setAttribute("role","alert");
+        (dialog.querySelector("form")||dialog).append(feedback);
+      }
+      feedback.textContent=message;
+      feedback.scrollIntoView({block:"nearest"});
+      return;
+    }
     $("toast").textContent = message;
     $("toast").className = "toast show" + (bad ? " bad" : "");
     clearTimeout(toastTimer);
@@ -144,12 +156,13 @@ import { createCustomTour } from "./custom-tour.js";
   function runInteraction(key) {
     const action = interactions[key];
     if (!action || !state) return;
-    const active = state.employees.filter(person => !["off","away"].includes(person.status));
-    if (!active.length) return toast("现在没有在岗同事可以参加", true);
-    if (["chat","highfive","handover"].includes(key) && active.length < 2) return toast("这个互动至少需要两位在岗同事", true);
-    if (state.reduced_motion || matchMedia("(prefers-reduced-motion: reduce)").matches) return toast("减少动画已开启，请在工作策略中允许动画后再安排互动");
+    const dialog=$("interactionDialog"),active=state.employees.filter(person=>!["off","away"].includes(person.status));
+    if (!active.length) return toast("现在没有在岗同事可以参加", true, dialog);
+    if (["chat","highfive","handover"].includes(key) && active.length < 2) return toast("这个互动至少需要两位在岗同事", true, dialog);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return toast("设备已开启减少动态效果；办公室不会播放这段互动动画。", true, dialog);
+    if (state.reduced_motion) return toast("工作策略中已开启减少动画，请在公司设置中允许动画后再安排互动。", true, dialog);
     if (renderer3d) {
-      if (!renderer3d.playAction(key)) return toast("同事正在参加另一场互动，请稍后再试");
+      if (!renderer3d.playAction(key)) return toast("同事正在参加另一场互动，请稍后再试", true, dialog);
     } else {
       const scene = $("officeScene");
       scene.dataset.action = key; scene.classList.add("fallback-action");
@@ -196,8 +209,10 @@ import { createCustomTour } from "./custom-tour.js";
     return polling;
   }
   async function act(action, data = {}) {
-    if (!bridge || !state) { toast("办公室还未连接", true); return false; }
-    if (busy) { toast("上一项操作正在保存，请稍候"); return false; }
+    const dialog=Array.from(document.querySelectorAll("dialog[open]")).at(-1);
+    if (!bridge || !state) { toast("办公室还未连接", true,dialog); return false; }
+    if (busy) { toast("上一项操作正在保存，请稍候", Boolean(dialog), dialog); return false; }
+    dialog?.querySelector(".dialog-feedback")?.remove();
     const revision=state.revision;
     busy = true; document.body.classList.add("is-saving");
     $("saveStatus").textContent = "正在保存…";
@@ -205,13 +220,13 @@ import { createCustomTour } from "./custom-tour.js";
       // Do not discard clicks during a passive poll, or rebase stale full edits.
       if (polling) await polling;
       if (state.revision!==revision) {
-        toast("其他操作刚更新了办公室，请核对后再试",true);
+        toast("其他操作刚更新了办公室，请核对后再试",true,dialog);
         return false;
       }
       receive(await bridge.apiPost("action", {action, data, request_id:uid(), revision}));
       return true;
     } catch (error) {
-      toast(error.message || String(error), true);
+      toast(error.message || String(error), true,dialog);
       try { receive(await readState()); } catch (_) { $("saveStatus").textContent = "连接中断，操作结果未确认；请恢复连接后查看"; }
       return false;
     } finally { busy = false; document.body.classList.remove("is-saving"); }
@@ -252,7 +267,8 @@ import { createCustomTour } from "./custom-tour.js";
     $("toggleOffice").querySelector("span").textContent = open ? "☾" : "☀";
     $("welcomeText").textContent = open ? "任命同事、布置工位，或交给主管一个新目标。" : "办公室休息中；已有成果随时可以查看。";
     $("weatherText").textContent = state.paused ? "公司暂停接新工作" : state.phase === "lunch" ? "午休时间，歇一歇吧" : open ? "新的一天，各就各位" : "夜色安静，明天再见";
-    $("toggleEvents").querySelector("span").textContent = state.random_events ? "日常事件开" : "日常事件关";
+    $("toggleEvents").querySelector("[data-action-label]").textContent = state.random_events ? "日常事件开" : "日常事件关";
+    $("toggleEvents").setAttribute("aria-pressed",String(state.random_events));
     $("pauseCompany").textContent = state.paused ? "恢复公司" : "暂停新工作";
     $("undoScene").disabled = !state.can_undo; $("redoScene").disabled = !state.can_redo;
     $("addEmployee").disabled = state.employees.length >= Object.keys(state.layout || {}).length;
@@ -400,6 +416,12 @@ import { createCustomTour } from "./custom-tour.js";
     document.addEventListener("focusin",e=>{ if(e.target.closest?.("input, textarea, select, [contenteditable], dialog")) clearChairmanInput(); });
     document.addEventListener("visibilitychange",()=>{ if(document.hidden) clearChairmanInput(); });
     window.addEventListener("blur",clearChairmanInput);
+  }
+  function revealMobileEditingCanvas() {
+    if(!editing||!renderer3d||!matchMedia("(max-width:730px)").matches)return;
+    const scene=$("officeScene"),rect=scene.getBoundingClientRect();
+    if(rect.top>=window.innerHeight||rect.bottom<=0)
+      scene.scrollIntoView({block:"nearest",inline:"nearest",behavior:"instant"});
   }
   function focusBuildingScene(sceneId) {
     if (chairmanDriving) setChairmanDriving(false,false);
@@ -802,6 +824,7 @@ import { createCustomTour } from "./custom-tour.js";
       if(button.dataset.locateEmployee)locateEmployee(person);else openEmployee(person);
     });
     $("flatTeamOffice").onchange=e=>{flatOffice=e.target.value;renderFlatOffice();renderDesks();renderPeople();};
+    document.querySelectorAll("dialog").forEach(dialog=>dialog.addEventListener("close",()=>dialog.querySelector(".dialog-feedback")?.remove()));
     document.querySelectorAll(".close-dialog").forEach(button => button.onclick = ()=>button.closest("dialog").close());
     for (const button of document.querySelectorAll("[data-tab]")) button.onclick = () => setTab(button.dataset.tab);
     $("nav-tabs")?.addEventListener("keydown", event => {
@@ -849,7 +872,10 @@ import { createCustomTour } from "./custom-tour.js";
       const current=rooms.find(room=>room.id===canonicalSceneId(focusedScene));
       if(rooms.length) focusBuildingScene((current||rooms.find(room=>room.id===({"1F":"reception","2F":"public-office","3F":"chairman-office","屋顶":"roof-garden","室外":"parking"})[floor])||rooms[0]).id);
     });
-    $("buildingScenes")?.addEventListener("click", event => { const button = event.target.closest("[data-building-scene]"); if (button) focusBuildingScene(button.dataset.buildingScene); });
+    $("buildingScenes")?.addEventListener("click", event => {
+      const button=event.target.closest("[data-building-scene]");
+      if(button){focusBuildingScene(button.dataset.buildingScene);revealMobileEditingCanvas();}
+    });
     $("stopPatrol").onclick = async () => {
       const employeeId = $("followEmployee").value; if (!employeeId) return;
       const person = state.employees.find(item => item.id === employeeId);
@@ -865,8 +891,9 @@ import { createCustomTour } from "./custom-tour.js";
       document.body.classList.toggle("editing",editing);
       $("editTools").hidden=!editing;
       $("decorateButton").setAttribute("aria-pressed",String(editing));
-      $("decorateButton").querySelector("span").textContent=editing?"完成装修":"装修模式";
+      $("decorateButton").querySelector("[data-action-label]").textContent=editing?"完成装修":"装修模式";
       renderer3d?.setEditing(editing);
+      revealMobileEditingCanvas();
     };
     $("undoScene").onclick = ()=>act("undo"); $("redoScene").onclick = ()=>act("redo");
     $("exportLayout").onclick = ()=>download("company-layout.json",{layout_version:state.layout_version||3,theme_id:state.theme_id,layout:state.layout,decorations:state.decorations});

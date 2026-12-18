@@ -153,7 +153,7 @@ class CompanySimulatorPlugin(Star):
                         if len(self.workers) >= cap:
                             break
                         people = set(job.get("roles", {}).values() if job["kind"] == "meeting" else [job["employee_id"]])
-                        if job["status"] == "queued" and job["id"] not in self.workers and not (busy & people) and not self.company.gate(job):
+                        if job["status"] == "queued" and job["id"] not in self.workers and not (busy & people) and self.company.gate(job) in ("", STEP_ATTEMPT_LIMIT):
                             self.workers[job["id"]] = asyncio.create_task(self.execute(job["id"]))
                             busy.update(people)
             except Exception as exc:
@@ -166,8 +166,7 @@ class CompanySimulatorPlugin(Star):
     def prompt(self, job):
         c = self.company
         if job["kind"] == "meeting":
-            step = len(job["transcript"])
-            role = "judge" if step >= job["rounds"] * 2 else "pro" if step % 2 == 0 else "con"
+            role = c.next_meeting_role(job)
             person = c.person(job["roles"][role])
             duty = {"pro": "你担任正方，支持命题并回应反方。", "con": "你担任反方，反对命题并回应正方。",
                     "judge": "你是中立裁判。总结双方论点、证据质量、分歧、结论和理由；不应将未经核实的说法当事实。"}[role]
@@ -189,11 +188,13 @@ class CompanySimulatorPlugin(Star):
         try:
             async with self.lock:
                 job = self.get_job(job_id)
-                if not job or job["status"] != "queued" or self.company.gate(job):
+                if not job or job["status"] != "queued":
                     return
                 if job["attempts"] >= MAX_STEP_ATTEMPTS:
                     job.update(status="failed", reason=STEP_ATTEMPT_LIMIT, active_employee="")
                     self.company.persist()
+                    return
+                if self.company.gate(job):
                     return
                 person, duty, prompt, role = self.prompt(job)
                 provider = self.context.get_provider_by_id(person["provider_id"]) if person["provider_id"] else None

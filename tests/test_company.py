@@ -292,6 +292,26 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("20 次步骤尝试上限", job["reason"])
         self.assertEqual(self.c.usage_today()["calls"], 0)
 
+    async def test_scheduler_and_view_prioritize_exhausted_attempts_over_quota(self):
+        job = self.task()
+        job.update(attempts=20)
+        self.c.state["policy"]["daily_limit"] = 0
+        queued = self.c.view()["tasks"][0]
+        self.assertIn("步骤尝试上限", queued["reason"])
+        self.assertNotIn("每日调用额度", queued["reason"])
+        # Run exactly one scheduler tick, then allow the scheduled worker to finish.
+        async def stop_after_tick(_):
+            self.plugin.stopping = True
+        with patch("astrbot_plugin_company_simulator.main.asyncio.sleep", new=stop_after_tick):
+            await self.plugin.scheduler()
+        self.assertIn(job["id"], self.plugin.workers)
+        await self.plugin.workers[job["id"]]
+        snapshot = self.c.view()["tasks"][0]
+        self.assertEqual(snapshot["status"], "failed")
+        self.assertEqual(snapshot["reason"], queued["reason"])
+        self.assertEqual(self.provider.calls, [])
+        self.assertEqual(self.c.usage_today()["calls"], 0)
+
     async def test_no_calls_outside_schedule_or_when_paused(self):
         job=self.task(); self.c.state['mode']='closed'; await self.plugin.execute(job['id'])
         self.c.state['mode']='open'; self.c.state['paused']=True; await self.plugin.execute(job['id'])
@@ -304,6 +324,53 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([t['role'] for t in job['transcript']],['pro','con','judge'])
         self.assertEqual(job['status'],'review'); self.assertEqual(self.c.usage_today()['calls'],3)
         await self.plugin.execute(job['id']); self.assertEqual(len(self.provider.calls),3)
+
+    async def test_employee_daily_quota_queues_and_resumes_next_day(self):
+        self.c.state["policy"]["employee_limit"] = 1
+        day = datetime(2026, 12, 18, 5, tzinfo=timezone.utc)
+        next_day = datetime(2026, 12, 19, 5, tzinfo=timezone.utc)
+        completed, waiting = self.task(), self.task()
+        with patch("astrbot_plugin_company_simulator.core.now", return_value=day):
+            await self.plugin.execute(completed["id"])
+            await self.plugin.execute(waiting["id"])
+            self.assertEqual(waiting["status"], "queued")
+            self.assertEqual(waiting["attempts"], 0)
+            snapshot = next(task for task in self.c.view()["tasks"] if task["id"] == waiting["id"])
+            self.assertIn("员工每日调用额度", snapshot["reason"])
+            self.assertEqual(self.c.usage_today()["calls"], 1)
+        with patch("astrbot_plugin_company_simulator.core.now", return_value=next_day):
+            await self.plugin.execute(waiting["id"])
+            self.assertEqual(waiting["status"], "review")
+        self.assertEqual(len(self.provider.calls), 2)
+
+    async def test_meeting_gate_checks_only_next_speaker(self):
+        self.c.state["policy"]["employee_limit"] = 1
+        completed = self.task()
+        await self.plugin.execute(completed["id"])
+        self.c._apply("meeting", {"title":"议题", "rounds":1,
+            "roles":{"pro":"employee-2", "con":"employee-1", "judge":"employee-3"}})
+        meeting = self.c.state["meetings"][0]
+        await self.plugin.execute(meeting["id"])
+        await self.plugin.execute(meeting["id"])
+        self.assertEqual([entry["role"] for entry in meeting["transcript"]], ["pro"])
+        self.assertEqual(meeting["status"], "queued")
+        self.assertEqual(meeting["attempts"], 1)
+        self.assertIn("员工每日调用额度", self.c.view()["meetings"][0]["reason"])
+        self.c.state["policy"]["employee_limit"] = 2
+        await self.plugin.execute(meeting["id"])
+        await self.plugin.execute(meeting["id"])
+        self.assertEqual([entry["role"] for entry in meeting["transcript"]], ["pro","con","judge"])
+        self.assertEqual(meeting["status"], "review")
+
+    async def test_legacy_employee_quota_blocked_jobs_restore_as_queued(self):
+        waiting, missing = self.task(), self.task()
+        waiting.update(status="blocked", reason="该员工每日调用额度已用尽")
+        missing.update(status="blocked", reason="缺少 Provider")
+        self.c.persist()
+        restored = Company(self.c.path, self.c.theme_dir)
+        jobs = {job["id"]:job for job in restored.jobs()}
+        self.assertEqual(jobs[waiting["id"]]["status"], "queued")
+        self.assertEqual(jobs[missing["id"]]["status"], "blocked")
 
     async def test_plan_waits_for_boss(self):
         self.provider.answer=json.dumps({'tasks':[{'title':'写文案','employee_id':'employee-2'}]})

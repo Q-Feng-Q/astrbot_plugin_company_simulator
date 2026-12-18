@@ -58,6 +58,10 @@ async function bridge() {
     await page.locator('[data-building-scene="team-office-d"]').click();
     assert.equal(await active('[data-building-scene="team-office-d"]'),"true");
     assert.equal(await active("#decorateButton"),"true");
+    await page.waitForFunction(()=>{
+      const r=window.__office,rect=r.root.getBoundingClientRect();
+      return r.visible&&rect.top<innerHeight&&rect.bottom>0;
+    },null,{timeout:5000});
     const before=await page.evaluate(()=>window.__office.state.layout["desk-22"].x);
     await page.locator('[data-world-id="desk-22"]').waitFor({state:"visible"});
     await page.locator('[data-world-id="desk-22"]').press("ArrowRight");

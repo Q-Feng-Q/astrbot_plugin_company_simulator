@@ -24,6 +24,7 @@ LAYOUT_VERSION = 3
 LIVE = {"queued", "running", "blocked", "interrupted"}
 MAX_STEP_ATTEMPTS = 20
 STEP_ATTEMPT_LIMIT = f"此任务已达到 {MAX_STEP_ATTEMPTS} 次步骤尝试上限"
+EMPLOYEE_QUOTA_LIMIT = "该员工每日调用额度已用尽"
 EVENTS = [
     ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
     ("away", "暂时离开工位，稍后回来"), ("break", "到窗边伸了个懒腰"),
@@ -325,6 +326,8 @@ class Company:
                 for job in self.jobs():
                     if job["status"] == "running":
                         job.update(status="interrupted", reason="插件重启中断，请手动重试；已完成步骤保留")
+                    elif job["status"] == "blocked" and job.get("reason") == EMPLOYEE_QUOTA_LIMIT:
+                        job.update(status="queued", reason="", active_employee="")
                 self.state["life"] = {}
             except (OSError, ValueError, TypeError, KeyError, AttributeError):
                 backup = path.with_name(f"company_state.invalid-{uid()}.json")
@@ -369,19 +372,32 @@ class Company:
     def usage_today(self):
         return self.state["usage"]["days"].get(self.local_time().strftime("%Y-%m-%d"), {"calls": 0, "employees": {}, "meetings": 0})
 
+    @staticmethod
+    def next_meeting_role(job):
+        step = len(job["transcript"])
+        return "judge" if step >= job["rounds"] * 2 else "pro" if step % 2 == 0 else "con"
+
     def gate(self, job):
+        if job.get("attempts", 0) >= MAX_STEP_ATTEMPTS:
+            return STEP_ATTEMPT_LIMIT
         s = self.state; p = s["policy"]; local = self.local_time()
         if s["paused"]:
             return "公司已暂停"
         if self.phase() != "open":
             return "午休或非工作时间；可在策略中手动开门"
-        if self.usage_today()["calls"] >= p["daily_limit"]:
+        usage = s["usage"]["days"].get(local.strftime("%Y-%m-%d"), {})
+        if usage.get("calls", 0) >= p["daily_limit"]:
             return "公司每日调用额度已用尽"
         hour = local.strftime("%Y-%m-%dT%H%z")
         if s["usage"]["hours"].get(hour, 0) >= p["hourly_limit"]:
             return "公司每小时调用额度已用尽"
-        if job.get("kind") == "meeting" and self.usage_today().get("meetings", 0) >= p["meeting_limit"]:
-            return "会议每日调用额度已用尽"
+        employee_id = job.get("employee_id")
+        if job.get("kind") == "meeting":
+            if usage.get("meetings", 0) >= p["meeting_limit"]:
+                return "会议每日调用额度已用尽"
+            employee_id = job["roles"][self.next_meeting_role(job)]
+        if employee_id and usage.get("employees", {}).get(employee_id, 0) >= p["employee_limit"]:
+            return EMPLOYEE_QUOTA_LIMIT
         return ""
 
     def reserve(self, job, person):
@@ -394,7 +410,7 @@ class Company:
             raise ValueError(STEP_ATTEMPT_LIMIT)
         count = usage["days"].get(day, {}).get("employees", {}).get(person["id"], 0)
         if count >= p["employee_limit"]:
-            raise ValueError("该员工每日调用额度已用尽")
+            raise ValueError(EMPLOYEE_QUOTA_LIMIT)
         original = copy.deepcopy(self.state)
         try:
             current = usage["days"].setdefault(day, {"calls": 0, "employees": {}, "meetings": 0})

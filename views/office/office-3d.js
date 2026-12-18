@@ -164,7 +164,8 @@ import { ChairmanTour } from "./chairman-tour.js";
           vec3 eye=uEye-vWorld;
           vec3 viewDir=normalize(eye);
           vec3 sun=vec3(-0.43,0.80,0.415);
-          float direct=clamp((dot(n,sun)+0.21)/1.21,0.0,1.0);
+          float direct=max(dot(n,sun),0.0);
+          float bounce=max(dot(n,vec3(.76,.23,-.61)),0.0);
           float sky=n.y*.5+.5;
           float edge=1.0-max(dot(n,viewDir),0.0);
           float spec=max(dot(n,normalize(sun+viewDir)),0.0);
@@ -186,7 +187,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               // tiles bleeding into the near-field mip levels.
               vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
               float luma=dot(texel,vec3(.2126,.7152,.0722));
-              float strength=mix(.39,.65,wood);
+              float strength=mix(.49,.78,wood);
               strength=mix(strength,.52,stone);
               strength=mix(strength,.54,fabric);
               albedo*=1.0+clamp((luma-.54)*strength,-.28,.24)*detail;
@@ -197,8 +198,14 @@ import { ChairmanTour } from "./chairman-tour.js";
               albedo*=1.0+fine*.032*detail;
             }
           }
-          vec3 indirect=mix(vec3(.49,.48,.46),vec3(.70,.73,.77),sky);
-          vec3 lit=albedo*(indirect+direct*vec3(.39,.36,.31));
+          // Keep dominant indirect sky light separate from the softer, warmer
+          // window direction. Work in approximate linear light, then return
+          // to display colour; this preserves contrast without chalky whites.
+          float value=dot(albedo,vec3(.2126,.7152,.0722));
+          albedo=mix(albedo,vec3(value),material<7.5?.13:.07);
+          vec3 indirect=mix(vec3(.26,.24,.21),vec3(.42,.46,.50),sky);
+          vec3 irradiance=indirect+direct*vec3(.71,.63,.52)+bounce*vec3(.105,.12,.14);
+          vec3 lit=sqrt(max(vec3(0.),albedo*albedo*irradiance));
           if(material>4.5&&material<5.5||roofPane>.5){
             float reflected=clamp(.15+.62*edge+.18*sky,.12,.78);
             float horizon=smoothstep(-.6,.4,reflect(-viewDir,n).y);
@@ -208,8 +215,9 @@ import { ChairmanTour } from "./chairman-tour.js";
             reflection=mix(reflection,vec3(.46,.54,.55),skyline*.22);
             lit=mix(lit,reflection,reflected)+pow(spec,42.0)*.055;
           }else{
-            float gloss=material>5.5&&material<6.5?.15:material>3.5?.016:.043;
-            lit+=vec3(1.0,.96,.87)*pow(spec,17.0)*gloss;
+            float gloss=material>5.5&&material<6.5?.105:material>3.5?.012:.033;
+            float roughness=material>5.5&&material<6.5?31.0:material>3.5?10.0:22.0;
+            lit+=vec3(1.0,.94,.86)*pow(spec,roughness)*gloss*direct;
           }
           if(material>8.5)lit=mix(lit,albedo,.40);
           gl_FragColor=vec4(clamp(lit*uLight,0.0,1.0),1.0);
@@ -316,30 +324,81 @@ import { ChairmanTour } from "./chairman-tour.js";
       const a=empty(),p=this.palette,dark=mix(p.edge,[0,0,0],.45),wood=mix(p.desk,p.surface,.25);
       buildCampusFloor(this,a,floor);
       details.buildDetails?.(this,a,floor);
+      if(floor===0)this.shadow(a,22,37.78,3.35,1.07,FLOOR_Y[floor]+.056,.20);
+      if(floor===2){
+        this.shadow(a,27,3.49,3.48,1.16,FLOOR_Y[floor]+.053,.27);
+        this.shadow(a,9,4.58,3.87,.79,FLOOR_Y[floor]+.062,.17);
+      }
       for(const seat of Object.keys(this.state.layout)){
         if(seatMap(seat).floor!==floor)continue;
         const [x,y,z]=this.seatPosition(seat);
         this.shadow(a,x+.18,z+.42*seatFacing(seat)-.1,1.12,1.12,y+.051,.27);
         const start=a.p.length;
-        this.material("wood",()=>this.box(a,x,1.01,z,1.48,.14,.87,wood));this.box(a,x,.91,z,1.43,.08,.79,p.edge);
-        for(const dx of [-.61,.61])for(const dz of [-.29,.29])this.box(a,x+dx,.47,z+dz,.075,.86,.075,dark);
-        const owner=this.state.employees.find(e=>e.seat_id===seat),on=owner&&!['off','break','away'].includes(owner.status)&&this.state.lights_on;
-        this.box(a,x,1.49,z-.18,.71,.55,.095,dark);this.material(on?"screen":"glass",()=>this.box(a,x,1.5,z-.126,.62,.45,.02,on?mix(dark,p.window,.54):mix(dark,p.window,.12)));
-        if(on){this.box(a,x-.13,1.58,z-.11,.23,.018,.01,p.surface);this.box(a,x-.06,1.5,z-.11,.37,.014,.01,mix(p.window,p.surface,.65));this.box(a,x-.1,1.43,z-.11,.3,.014,.01,mix(p.window,p.surface,.38));}
-        this.box(a,x,1.16,z-.17,.09,.2,.1,dark);this.box(a,x,1.09,z-.11,.33,.03,.23,dark);
-        this.box(a,x-.05,1.1,z+.24,.48,.04,.18,p.surface);for(let k=0;k<5;k++)this.box(a,x-.22+k*.08,1.126,z+.24,.045,.007,.11,mix(p.edge,p.surface,.4));
-        this.sphere(a,x+.35,1.11,z+.23,.07,.04,.09,p.surface,8,5);
-        const cz=z+.85;
-        this.material("fabric",()=>{
-          this.box(a,x,.59,cz,.56,.12,.50,mix(p.plant,dark,.19));
-          this.box(a,x,.79,cz+.24,.50,.42,.085,mix(p.plant,dark,.13));
-          for(const edge of [-1,1])this.box(a,x+edge*.242,.79,cz+.292,.025,.36,.014,mix(p.plant,p.surface,.12));
+        const powder=mix(dark,[.13,.15,.16],.48), chrome=[.34,.37,.38];
+        // Workstation occupies the same collision envelope: lean hardwood
+        // top, real monitor aspect ratio and adjustable seating hardware.
+        this.material("wood",()=>{
+          this.box(a,x,1.036,z,1.48,.085,.87,wood);
+          this.box(a,x,1.0,z+.421,1.45,.035,.028,mix(wood,p.surface,.16));
         });
-        for(const edge of [-1,1]){
-          const arm=x+.31*edge;
-          this.box(a,arm,.68,cz,.044,.16,.045,dark);
-          this.box(a,arm,.78,cz,.06,.047,.31,dark);
+        this.material("metal",()=>{
+          this.box(a,x,.916,z,1.35,.062,.72,powder);
+          for(const dx of [-.61,.61])for(const dz of [-.29,.29]){
+            this.box(a,x+dx,.474,z+dz,.058,.902,.058,powder);
+            this.box(a,x+dx,.034,z+dz,.075,.049,.074,dark);
+          }
+        });
+        this.box(a,x,.745,z-.386,1.09,.16,.027,mix(powder,wood,.18));
+        const owner=this.state.employees.find(e=>e.seat_id===seat),on=owner&&!['off','break','away'].includes(owner.status)&&this.state.lights_on;
+        this.box(a,x,1.431,z-.18,.675,.383,.06,powder);
+        this.material(on?"screen":"glass",()=>this.box(a,x,1.443,z-.146,.625,.336,.014,on?mix(dark,p.window,.48):mix(dark,p.window,.075)));
+        if(on){
+          this.box(a,x-.139,1.493,z-.137,.22,.088,.006,mix(p.window,p.surface,.44));
+          this.box(a,x+.148,1.476,z-.137,.22,.055,.006,mix(p.window,p.surface,.22));
+          for(let j=0;j<4;j++)this.box(a,x-.10,1.409-j*.023,z-.137,.29-j*.033,.006,.006,mix(p.window,p.surface,.24));
         }
+        this.box(a,x,1.233,z-.18,.06,.18,.084,powder);
+        this.box(a,x,1.088,z-.145,.267,.022,.194,powder);
+        this.box(a,x-.05,1.096,z+.24,.445,.025,.15,powder);
+        const keys=mix(powder,p.surface,.19),keyY=1.114;
+        for(let j=0;j<4;j++)for(let k=0;k<12;k++){
+          const kx=x-.260+k*.035,kz=z+.1815+j*.029;
+          this.quad([kx,keyY,kz+.021],[kx+.026,keyY,kz+.021],[kx+.026,keyY,kz],[kx,keyY,kz],keys,[0,1,0],a);
+        }
+        this.sphere(a,x+.35,1.106,z+.23,.052,.026,.075,powder,10,5);
+        const cz=z+.85;
+        const upholstery=mix(p.plant,[.22,.25,.23],.53);
+        const cushion=(cy,centerZ,w,h,t,seat,col)=>{
+          const outline=[[-.36,-.5],[.36,-.5],[.5,-.36],[.5,.36],[.36,.5],[-.36,.5],[-.5,.36],[-.5,-.36]];
+          const edge=(i,depth)=>{const [u,v]=outline[i%8];return seat?[x+u*w,cy+depth*t,centerZ-v*h]:[x+u*w,cy+v*h,centerZ+depth*t];};
+          const front=seat?[0,1,0]:[0,0,1],back=front.map(c=>-c);
+          const center=d=>seat?[x,cy+d*t,centerZ]:[x,cy,centerZ+d*t];
+          for(let i=0;i<8;i++){
+            const l=edge(i,.5),r=edge(i+1,.5),lb=edge(i,-.5),rb=edge(i+1,-.5);
+            for(const [normal,verts] of [[front,[center(.5),l,r]],[back,[center(-.5),rb,lb]]]){
+              for(const v of verts){a.p.push(...v);a.n.push(...normal);a.c.push(...col,this.materialId||0);}
+            }
+            this.quad(l,lb,rb,r,mix(col,powder,.21),norm(cross(sub(lb,l),sub(r,l))),a);
+          }
+        };
+        this.material("fabric",()=>{
+          cushion(.594,cz,.55,.49,.116,true,upholstery);
+          cushion(.835,cz+.235,.50,.47,.102,false,mix(upholstery,p.surface,.10));
+        });
+        this.material("metal",()=>{
+          this.cylinder(a,[x,.50,cz],[x,.714,cz+.264],.045,powder,10);
+          for(const edge of [-1,1]){
+            const arm=x+.292*edge;
+            this.box(a,arm,.645,cz+.05,.044,.187,.048,powder);
+            this.box(a,arm,.746,cz+.02,.063,.047,.251,powder);
+          }
+          this.cylinder(a,[x,.13,cz],[x,.48,cz],.056,chrome,7);
+          for(let k=0;k<5;k++){
+            const t=k*Math.PI*2/5,wx=x+Math.cos(t)*.29,wz=cz+Math.sin(t)*.29;
+            this.cylinder(a,[x,.132,cz],[wx,.095,wz],.032,powder,7);
+            this.box(a,wx,.048,wz,.058,.084,.077,dark);
+          }
+        });
         const index=Number(seat.split("-").pop())||0;
         if(index%4===1){
           this.box(a,x-.55,1.097,z+.14,.22,.021,.27,p.surface);
@@ -350,7 +409,6 @@ import { ChairmanTour } from "./chairman-tour.js";
           this.box(a,x-.51,1.098,z+.06,.22,.033,.15,dark);
           this.box(a,x-.51,1.116,z+.06,.19,.004,.122,mix(dark,p.window,.18));
         }
-        this.cylinder(a,[x,.12,cz],[x,.5,cz],.055,dark);for(let k=0;k<5;k++){const t=k*Math.PI*2/5;this.cylinder(a,[x,.13,cz],[x+Math.cos(t)*.29,.09,cz+Math.sin(t)*.29],.03,dark,7);}
         this.box(a,x+.66,1.1,z-.22,.17,.04,.17,dark);this.cylinder(a,[x+.66,1.12,z-.22],[x+.66,1.39,z-.22],.02,dark,7);
         this.sphere(a,x+.66,1.42,z-.22,.12,.065,.12,on?p.lamp:p.edge);
         this.decoration(a,seat,this.state.decorations[seat]);
@@ -802,7 +860,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     setEditing(value){this.cancelDrag();if(value&&this.followId){this.focusZone(seatScene(this.state.employees.find(e=>e.id===this.followId)?.seat_id));}this.editing=value;this.root.classList.toggle("editing-3d",value);this.syncLabels();this.request();}
     firstPersonShell(floor) {
       if(floor>=3)return null; // Roof and terrace remain open to the sky.
-      const palette=this.palette,key=JSON.stringify([palette.wall,palette.edge,palette.window]);
+      const palette=this.palette,key=JSON.stringify([palette.wall,palette.edge,palette.window,this.state.lights_on]);
       const old=this.firstPersonShells[floor];if(old?.key===key)return old.mesh;
       const g=empty(),y=FLOOR_Y[floor],wall=mix(palette.wall,[.93,.94,.92],.3);
       const frame=mix(palette.edge,[.29,.34,.36],.55);
@@ -828,10 +886,47 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       // In an eye-level room the missing ceiling reads as open sky, unlike
       // cutaway mode. Cover enclosed rooms only; keep the atrium, stairs, and terrace exposed.
-      const ceiling=mix(wall,[.91,.92,.90],.54);
-      for(const {floor:roomFloor,rect:[x0,x1,z0,z1],door} of Object.values(ROOM_PLAN)){
+      const ceiling=mix(wall,[.91,.92,.90],.54),seam=mix(ceiling,frame,.39),recess=mix(ceiling,frame,.19);
+      for(const [id,{floor:roomFloor,rect:[x0,x1,z0,z1],door}] of Object.entries(ROOM_PLAN)){
         if(roomFloor!==floor||!door)continue;
-        this.material("auto",()=>this.box(g,(x0+x1)/2,y+2.97,(z0+z1)/2,x1-x0+.01,.09,z1-z0+.01,ceiling));
+        const x=(x0+x1)*.5,z=(z0+z1)*.5,w=x1-x0,d=z1-z0;
+        this.box(g,x,y+2.97,z,w+.01,.09,d+.01,ceiling);
+        // Details visible from eye level only: ceiling joints, perimeter
+        // shadow line, and different fixture proportions for civic rooms.
+        const cutsX=Math.max(2,Math.round(w/2.6)),cutsZ=Math.max(2,Math.round(d/2.4));
+        for(let i=0;i<=cutsX;i++)this.box(g,x0+w*i/cutsX,y+2.917,z,.022,.024,d,seam);
+        for(let j=0;j<=cutsZ;j++)this.box(g,x,y+2.918,z0+d*j/cutsZ,w,.023,.022,seam);
+        for(const side of [-1,1])this.box(g,x+side*(w*.5-.096),y+2.87,z,.20,.117,d-.02,recess);
+        const suite=id==="f3-chairman",nx=Math.max(1,Math.floor(w/4)),nz=Math.max(1,Math.floor(d/3.7));
+        for(let i=0;i<nx;i++)for(let j=0;j<nz;j++){
+          const lx=x0+w*(i+.5)/nx,lz=z0+d*(j+.5)/nz;
+          const length=suite?1.7:1.22,width=suite?.20:.39;
+          this.box(g,lx,y+2.89,lz,length+.13,.072,width+.106,frame);
+          this.material(this.state.lights_on?"screen":"auto",()=>this.box(g,lx,y+2.849,lz,length,.017,width,this.state.lights_on?[.98,.955,.88]:recess));
+        }
+      }
+      if(floor===0){
+        // Inside the street-facing reception: top/bottom channels and a
+        // freestanding reveal between glazed bays, without closing the exit.
+        this.material("metal",()=>{
+          for(const [a,b] of [[11.08,20.70],[23.30,31.92]]){
+            const w=b-a,x=(a+b)*.5;
+            for(const yy of [1.18,2.47])this.box(g,x,y+yy,39.88,w,.061,.13,frame);
+            this.box(g,x,y+1.46,39.89,w,.033,.10,mix(frame,palette.window,.31));
+            for(let xx=a+.35;xx<b;xx+=1.95)this.box(g,xx,y+1.82,39.89,.049,1.25,.126,frame);
+          }
+        });
+      }
+      if(floor===2){
+        // Stacked textile folds frame the chairman's view rather than leaving
+        // a flat blue stripe behind the desk.
+        const textile=mix(palette.wall,[.57,.52,.45],.61);
+        this.material("metal",()=>this.box(g,18,y+2.67,.24,35.3,.051,.061,frame));
+        this.material("fabric",()=>{
+          for(const x of [18.55,23.38,30.84,35.53]){
+            for(let j=0;j<5;j++)this.box(g,x+(j-2)*.089,y+1.684,.233+(j%2)*.048,.093,1.93,.083,mix(textile,wall,j%2?.13:.03));
+          }
+        });
       }
       const mesh=this.upload(g,old?.mesh);
       this.firstPersonShells[floor]={key,mesh};return mesh;

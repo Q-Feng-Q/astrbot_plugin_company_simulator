@@ -4,7 +4,7 @@ AstrBot 的可装修机器人公司控制台。它把多个 AstrBot Provider 角
 
 ![C+ 整栋大楼（WebGL 实际渲染）](docs/cplus-campus-render.png)
 
-[同机位材质升级对比](docs/cplus-material-comparison.jpg) · [二楼团队办公室](docs/cplus-team-render.png) · [董事长套间](docs/cplus-chairman-render.png) · [屋顶实渲](docs/cplus-roof-render.png) · [第一人称室内](docs/cplus-first-person-room.png) · [第一人称屋顶](docs/cplus-first-person-roof.png) · [分层概念图](docs/cplus-campus-concept.png) · [屋顶概念图](docs/cplus-roof-concept.png)
+[v0.8.6 同机位实渲对比](docs/cplus-realism-comparison.jpg) · [同机位材质升级对比](docs/cplus-material-comparison.jpg) · [二楼团队办公室](docs/cplus-team-render.png) · [董事长套间](docs/cplus-chairman-render.png) · [屋顶实渲](docs/cplus-roof-render.png) · [第一人称室内](docs/cplus-first-person-room.png) · [第一人称屋顶](docs/cplus-first-person-roof.png) · [分层概念图](docs/cplus-campus-concept.png) · [屋顶概念图](docs/cplus-roof-concept.png)
 
 ## 功能
 
@@ -68,7 +68,9 @@ AstrBot 的可装修机器人公司控制台。它把多个 AstrBot Provider 角
 
 ## 验证
 
-在插件目录运行 `python -m unittest discover -s tests` 和 `node --test tests/test_office_layout.mjs`。安装 Playwright 和 Chromium 后，可用 `node tests/office_browser.cjs` 检查 WebGL、键盘走动、发言与房间路线；该测试使用模拟 Bridge 和真实公司核心，不需要连接 Provider。也可设置 `CHROMIUM` 指向已有 Chromium。运行 `node tests/test_chairman_tour.cjs` 可检查巡楼、停止、到达与无 Bridge 写入。`node tests/test_first_person_browser.cjs` 可检查眼高、转向、走动、退出和屋顶视角。
+保持插件目录名为 `astrbot_plugin_company_simulator`。安装 Playwright 和 Chromium 后，在插件目录运行 `node tests/run_regression.cjs`，一次检查后端、楼层与画布、桌面及手机界面、董事长走动、巡楼和第一人称。测试使用模拟 Bridge 和真实公司核心，不联网调用 Provider。可设置 `PYTHON` 或 `CHROMIUM` 指向本机对应程序。
+
+只跑后端可用 `python -m unittest discover -s tests`；只跑楼层与画布可用 `node --test tests/test_office_layout.mjs tests/test_office_lifecycle.cjs tests/test_office_mesh_budget.mjs`。
 
 ## 许可证
 
