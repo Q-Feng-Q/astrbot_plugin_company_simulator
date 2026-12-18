@@ -182,6 +182,22 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(self.company.phase(datetime(2026,12,14,17,tzinfo=timezone.utc)),'open')
         self.assertEqual(self.company.phase(datetime(2026,12,15,17,tzinfo=timezone.utc)),'closed')
 
+    def test_exhausted_task_rejects_handover_and_rework_without_mutation(self):
+        job = self.task()
+        job.update(status="failed", attempts=20)
+        for op, data in [("retry", {}), ("handover", {"employee_id":"employee-2"})]:
+            before = copy.deepcopy(self.company.state)
+            with self.assertRaisesRegex(ValueError, "20 次步骤尝试上限"):
+                self.apply("job", {"id":job["id"],"op":op,**data})
+            self.assertEqual(self.company.state, before)
+        self.company.state["tasks"][0].update(status="review", output="已有成果")
+        before = copy.deepcopy(self.company.state)
+        with self.assertRaisesRegex(ValueError, "20 次步骤尝试上限"):
+            self.apply("job", {"id":job["id"],"op":"rework","feedback":"请修改"})
+        self.assertEqual(self.company.state, before)
+        self.apply("job", {"id":job["id"],"op":"accept"})
+        self.assertEqual(self.company.state["tasks"][0]["status"], "done")
+
     def test_plan_dispatch_is_once(self):
         job=self.task(); job.update(kind='plan',status='plan_review',plan=[{'title':'子任务','employee_id':'employee-2'}])
         self.apply('job',{'id':job['id'],'op':'dispatch'})
@@ -265,6 +281,16 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(saved["tasks"][0]["attempts"], 1)
         self.assertEqual(self.c.usage_today()["calls"], 1)
         self.assertEqual(saved["revision"], before["revision"] + 2)  # one reservation and one completion
+
+    async def test_legacy_queued_exhausted_task_reports_cap_before_provider_lookup(self):
+        job = self.task()
+        job.update(attempts=20)
+        with patch.object(self.plugin.context, "get_provider_by_id") as lookup:
+            await self.plugin.execute(job["id"])
+            lookup.assert_not_called()
+        self.assertEqual(job["status"], "failed")
+        self.assertIn("20 次步骤尝试上限", job["reason"])
+        self.assertEqual(self.c.usage_today()["calls"], 0)
 
     async def test_no_calls_outside_schedule_or_when_paused(self):
         job=self.task(); self.c.state['mode']='closed'; await self.plugin.execute(job['id'])

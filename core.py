@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.4"
+VERSION = "0.8.5"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -22,6 +22,8 @@ SEAT_ROOMS = {seat: TEAM_OFFICES[i // 7] for i, seat in enumerate(SEATS)}
 TEAM_POSITION_RANGES = dict(zip(TEAM_OFFICES, ((13.7, 5.2), (14.7, 5.2), (11.2, 9.2), (11.2, 6.2))))
 LAYOUT_VERSION = 3
 LIVE = {"queued", "running", "blocked", "interrupted"}
+MAX_STEP_ATTEMPTS = 20
+STEP_ATTEMPT_LIMIT = f"此任务已达到 {MAX_STEP_ATTEMPTS} 次步骤尝试上限"
 EVENTS = [
     ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
     ("away", "暂时离开工位，稍后回来"), ("break", "到窗边伸了个懒腰"),
@@ -388,8 +390,8 @@ class Company:
             raise ValueError(reason)
         p = self.state["policy"]; usage = self.state["usage"]; local = self.local_time()
         day, hour = local.strftime("%Y-%m-%d"), local.strftime("%Y-%m-%dT%H%z")
-        if job["attempts"] >= 20:
-            raise ValueError("步骤尝试已达到 20 次上限")
+        if job["attempts"] >= MAX_STEP_ATTEMPTS:
+            raise ValueError(STEP_ATTEMPT_LIMIT)
         count = usage["days"].get(day, {}).get("employees", {}).get(person["id"], 0)
         if count >= p["employee_limit"]:
             raise ValueError("该员工每日调用额度已用尽")
@@ -668,12 +670,14 @@ class Company:
             if op == "cancel" and job["status"] != "done":
                 job.update(status="cancelled", reason="BOSS 已取消；已发出的调用可能仍计费")
             elif op == "retry" and job["status"] in {"failed", "interrupted", "blocked"}:
-                if job["attempts"] >= 20:
-                    raise ValueError("此任务已达到 20 次步骤尝试上限")
+                if job["attempts"] >= MAX_STEP_ATTEMPTS:
+                    raise ValueError(STEP_ATTEMPT_LIMIT)
                 job.update(status="queued", reason="")
             elif op == "accept" and job["status"] == "review":
                 job["status"] = "done"
             elif op == "rework" and job["kind"] == "task" and job["status"] == "review":
+                if job["attempts"] >= MAX_STEP_ATTEMPTS:
+                    raise ValueError(STEP_ATTEMPT_LIMIT)
                 feedback = text(data.get("feedback"), 1000)
                 if not feedback or len(job["history"]) >= 5:
                     raise ValueError("请输入返工意见，最多返工 5 次")
@@ -684,6 +688,8 @@ class Company:
                     self.new_task(step, job["id"])
                 job["status"] = "done"
             elif op == "handover" and job["kind"] != "meeting" and job["status"] in {"queued", "blocked", "failed", "interrupted"}:
+                if job["attempts"] >= MAX_STEP_ATTEMPTS:
+                    raise ValueError(STEP_ATTEMPT_LIMIT)
                 job["employee_id"] = self.person(data.get("employee_id"))["id"]
                 job.update(status="queued", reason="")
             elif op == "delete" and job["status"] in {"done", "cancelled", "failed"}:

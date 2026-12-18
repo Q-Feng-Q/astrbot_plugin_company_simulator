@@ -11,7 +11,7 @@ from astrbot.api.star import Context, Star, register
 from astrbot.api.web import json_response, request
 from astrbot.core.utils.astrbot_path import get_astrbot_data_path
 
-from .core import Company, VERSION, load_themes, stamp, text
+from .core import Company, MAX_STEP_ATTEMPTS, STEP_ATTEMPT_LIMIT, VERSION, load_themes, stamp, text
 
 PLUGIN_ID = "astrbot_plugin_company_simulator"
 
@@ -191,14 +191,16 @@ class CompanySimulatorPlugin(Star):
                 job = self.get_job(job_id)
                 if not job or job["status"] != "queued" or self.company.gate(job):
                     return
+                if job["attempts"] >= MAX_STEP_ATTEMPTS:
+                    job.update(status="failed", reason=STEP_ATTEMPT_LIMIT, active_employee="")
+                    self.company.persist()
+                    return
                 person, duty, prompt, role = self.prompt(job)
                 provider = self.context.get_provider_by_id(person["provider_id"]) if person["provider_id"] else None
                 if provider is None or not callable(getattr(provider, "text_chat", None)):
                     job.update(status="blocked", reason=f"请给 {person['name']} 绑定可用的文本 Provider，然后点击重试")
                     self.company.persist()
                     return
-                if job["attempts"] >= 20:
-                    raise ValueError("步骤尝试已达到 20 次上限")
                 try:
                     self.company.reserve(job, person)
                 except ValueError as exc:

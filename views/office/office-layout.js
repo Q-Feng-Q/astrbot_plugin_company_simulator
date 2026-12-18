@@ -96,12 +96,12 @@ export function buildCampusFloor(r,a,f){
   const p=r.palette,y=FLOOR_Y[f];
   const blend=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
   const stone=blend(p.surface,[.72,.75,.7],.48),dark=[.19,.23,.24],grass=[.39,.49,.3],white=[.93,.92,.86],brass=[.73,.55,.29],glass=[.51,.69,.73],wood=blend(p.desk,[.45,.28,.16],.4),leather=[.35,.22,.16];
-  const material=(c,fn)=>r.material?r.material(c===wood?"wood":c===glass?"glass":c===stone?"stone":c===brass?"metal":c===leather?"fabric":c===grass?"foliage":"auto",fn):fn();
-  const B=(x,h,z,w,ht,d,c)=>material(c,()=>r.box(a,x,y+h,z,w,ht,d,c));
+  const material=(c,fn,kind)=>r.material?r.material(kind||(c===wood?"wood":c===glass?"glass":c===stone?"stone":c===brass?"metal":c===leather?"fabric":c===grass?"foliage":"auto"),fn):fn();
+  const B=(x,h,z,w,ht,d,c,kind)=>material(c,()=>r.box(a,x,y+h,z,w,ht,d,c),kind);
   const S=(x,h,z,w,ht,d,c)=>material(c,()=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5));
   const C=(x,h,z,xx,hh,zz,rad,c)=>material(c,()=>r.cylinder(a,[x,y+h,z],[xx,y+hh,zz],rad,c,8));
-  const tile=([x0,x1,z0,z1],col=p.floor,h=.014,depth=.024)=>B((x0+x1)/2,h,(z0+z1)/2,x1-x0,depth,z1-z0,col);
-  const bar=(x0,z0,x1,z1,h,w,col,base=0)=>B((x0+x1)/2,base+h/2,(z0+z1)/2,Math.abs(x1-x0)||w,h,Math.abs(z1-z0)||w,col);
+  const tile=([x0,x1,z0,z1],col=p.floor,h=.014,depth=.024,kind)=>B((x0+x1)/2,h,(z0+z1)/2,x1-x0,depth,z1-z0,col,kind);
+  const bar=(x0,z0,x1,z1,h,w,col,base=0,kind)=>B((x0+x1)/2,base+h/2,(z0+z1)/2,Math.abs(x1-x0)||w,h,Math.abs(z1-z0)||w,col,kind);
   const bench=(x,z,w,c)=>{B(x,.48,z,w,.15,.62,c);B(x,.81,z+.25,w,.58,.12,c);for(const s of [-1,1]) B(x+s*w*.4,.23,z,.095,.47,.49,dark);};
   const plant=(x,z,k=1)=>{C(x,.03,z,x,.42*k,z,.38*k,stone);C(x,.33*k,z,x,.95*k,z,.06*k,wood);
     for(let i=0;i<6;i++){const q=i*2.4;S(x+Math.cos(q)*.35*k,(.7+i*.09)*k,z+Math.sin(q)*.3*k,.34*k,.23*k,.31*k,blend(grass,p.plant,i/8));}};
@@ -112,18 +112,20 @@ export function buildCampusFloor(r,a,f){
   const deck=f===3?ROOF_BOUNDS:BUILDING_BOUNDS;
   const end=deck[3];
   const sections=f===0?[deck]:[[0,52,0,11],[0,17,11,28],[35,52,11,28],[0,52,28,end]];
-  for(const q of sections){tile(q,blend(stone,dark,.29),-.17,.34);tile(q,f===3?stone:p.floor);}
+  for(const q of sections){tile(q,blend(stone,dark,.29),-.17,.34,"concrete");tile(q,f===3?stone:blend(p.floor,stone,.31),.014,.024,f===0?"stone":"concrete");}
   for(const [id,{floor,rect,door,edge}] of Object.entries(ROOM_PLAN)){
     if(floor!==f||!door)continue;
     const team=TEAM_SCENES.includes(id),[l,h,n,s]=rect;
-    tile([l+.06,h-.06,n+.06,s-.06],team?blend(p.floor,grass,.18):blend(stone,wood,f===2?.18:.07),.029,.013);
+    const suite=id==="f3-chairman"||id==="f3-executive-lounge";
+    const floorColor=team?blend(blend(p.floor,stone,.44),dark,.13):suite?blend(wood,p.floor,.28):blend(stone,wood,f===2?.14:.08);
+    tile([l+.06,h-.06,n+.06,s-.06],floorColor,.029,.013,team?"fabric":suite?"wood":"stone");
     const [x,z]=door,along=edge==="n"||edge==="s";
     B(x,.058,z,along?2.28:.32,.041,along?.32:2.28,brass);
     for(const side of [-1,1])B(x+(along?side*1.18:0),1.18,z+(along?0:side*1.18),.105,2.35,.105,dark);
     if(team){B(l+.6,1.78,(n+s)*.5,.09,1.2,2.45,white);B(l+.66,1.83,(n+s)*.5,.04,.055,2.1,grass);plant(h-.65,s-.69);}
   }
   for(const [x0,z0,x1,z1] of WALLS[f]){
-    bar(x0,z0,x1,z1,1.05,.12,p.wall);
+    bar(x0,z0,x1,z1,1.05,.12,p.wall,0,"concrete");
     bar(x0,z0,x1,z1,.055,.16,dark,1.05);
   }
   const railing=(x0,z0,x1,z1)=>{bar(x0,z0,x1,z1,.09,.15,dark,1.02);
@@ -153,7 +155,7 @@ export function buildCampusFloor(r,a,f){
     B(3,2.68,16.02,3.46,.048,4.13,stone);
   }
   if(f===0){
-    tile(ATRIUM,blend(stone,grass,.22),.035,.023);
+    tile(ATRIUM,blend(stone,grass,.22),.035,.023,"stone");
     for(let i=0;i<7;i++){
       const x=17.2+i*2.85;
       bar(x,11,x,28,.012,.035,blend(stone,dark,.19),.048);
@@ -281,7 +283,7 @@ export function buildCampusFloor(r,a,f){
       for(const q of [-.45,.45])B(x+q,1.67,.255,.024,2.10,.03,brass);
     }
     for(const x of [25.9,28.1])chair(x,2.02,-1,leather);
-    for(const x of [4.5,9,13.5])B(x,.045,3.7,4.4,.028,5.6,blend(wood,p.plant,.42));
+    for(const x of [4.5,9,13.5])B(x,.045,3.7,4.4,.028,5.6,blend(wood,p.plant,.42),"fabric");
     bench(9,4.66,7,leather);table(9,3.32,4.2,1.08,stone);cabinets(15,.88,8);
     for(let i=0;i<7;i++){
       const x=6+i;

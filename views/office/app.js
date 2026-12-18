@@ -712,7 +712,22 @@ import { createCustomTour } from "./custom-tour.js";
     if (["done","cancelled","failed"].includes(job.status)) jobButton("删除档案", "delete");
     if (job.kind === "meeting" && job.output) {
       const button = document.createElement("button"); button.className = "btn-primary"; button.textContent = "以结论起草任务";
-      button.onclick = () => { $("taskTitle").value = ("根据会议「" + job.title + "」的结论完成后续工作：\n" + job.output).slice(0,1000); $("jobDialog").close(); $("taskTitle").scrollIntoView({block:"center"}); $("taskTitle").focus(); toast("已填入任务草稿，可修改并选择负责人后提交"); };
+      button.onclick = async () => {
+        const field=$("taskTitle");
+        const draft=("根据会议「"+job.title+"」的结论完成后续工作：\n"+job.output).slice(0,field.maxLength>0?field.maxLength:1000);
+        if(field.value.trim()&&field.value!==draft){
+          if(!await ask("已有未提交的任务草稿。要用会议结论替换它吗？")){
+            $("jobActions").querySelector("[data-job-draft]")?.focus({preventScroll:true});
+            return;
+          }
+        }
+        field.value=draft;
+        $("jobDialog").close();
+        field.scrollIntoView({block:"center"});
+        field.focus();
+        toast("已填入任务草稿，可修改并选择负责人后提交");
+      };
+      button.dataset.jobDraft="";
       $("jobActions").append(button);
     }
     if(sameJob){

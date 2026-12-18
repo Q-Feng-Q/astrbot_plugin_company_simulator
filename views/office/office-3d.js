@@ -14,6 +14,7 @@ import { ChairmanTour } from "./chairman-tour.js";
   function project(p,m,w,h){const [x,y,z]=p,cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cw=m[3]*x+m[7]*y+m[11]*z+m[15];return cw>0?{x:(cx/cw+1)*w/2,y:(1-cy/cw)*h/2}:null;}
 
 
+  const materialAtlasUrl=new URL("./materials/material-atlas.jpg",import.meta.url).href;
   const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -128,13 +129,29 @@ import { ChairmanTour } from "./chairman-tour.js";
         void main(){vWorld=rotateY(aP)+uOffset;vN=rotateY(aN);vC=aC;gl_Position=uM*vec4(vWorld,1.0);}
       `;
       const fragment=`
+        #ifdef GL_FRAGMENT_PRECISION_HIGH
+        precision highp float;
+        #else
         precision mediump float;
+        #endif
         varying vec4 vC;
         varying vec3 vN,vWorld;
         uniform vec3 uEye;
         uniform float uLight;
         uniform bool uAtriumMask,uRoofGlass;
         uniform vec4 uAtrium;
+        uniform sampler2D uMaterialAtlas;
+        uniform bool uMaterialReady;
+        vec2 materialUV(vec3 p,vec3 n,float wood,float stone,float fabric){
+          vec3 d=abs(n);
+          // A single world-aligned projection per face avoids three fetches.
+          vec2 uv=d.y>=max(d.x,d.z)?p.xz:d.x>d.z?p.zy:p.xy;
+          // Wood grain runs along the long face; fabric is finely woven.
+          vec2 span=mix(vec2(2.4,2.4),vec2(4.4,.9),wood);
+          span=mix(span,vec2(2.2,2.2),stone);
+          span=mix(span,vec2(.58,.58),fabric);
+          return 1.0-abs(mod(uv/span,2.0)-1.0);
+        }
         void main(){
           bool within=vWorld.x>uAtrium.x&&vWorld.x<uAtrium.y&&vWorld.z>uAtrium.z&&vWorld.z<uAtrium.w;
           if(uAtriumMask&&!within)discard;
@@ -155,28 +172,41 @@ import { ChairmanTour } from "./chairman-tour.js";
           float roofPane=float(uRoofGlass&&within&&
             (distance(albedo,vec3(0.51,0.69,0.73))<0.006||material>4.5&&material<5.5));
           if(roofPane>0.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;
-          float close=1.0-smoothstep(12.0,36.0,length(eye));
-          if(close>.005&&material<4.5){
-            vec3 p=vWorld;
-            // Low-frequency variations fade out at campus scale; no repeated tile textures.
-            float variation=sin(p.x*2.8+p.y*2.2+p.z*3.4)*sin(p.z*5.1-p.x*1.7);
-            if(material>.5&&material<1.5){
-              float grain=sin(p.z*32.0+p.y*22.0+1.4*sin(p.x*2.2+p.z*2.0));
-              albedo*=1.0+(variation*.024+grain*.054)*close;
-            }else if(material>1.5&&material<2.5){
-              float vein=1.0-smoothstep(0.0,.46,abs(sin(p.x*1.6+p.z*2.55+1.9*variation)));
-              albedo*=1.0+(variation*.034-vein*.040)*close;
-            }else if(material>3.5){
-              albedo*=1.0+sin((p.x+p.y)*24.0)*sin((p.z+p.y)*22.0)*.021*close;
-            }else albedo*=1.0+variation*.024*close;
+          float distanceToEye=length(eye);
+          float close=1.0-smoothstep(11.0,31.0,distanceToEye);
+          if(close>.005&&material>.5&&material<4.5){
+            float wood=1.0-step(1.5,material), stone=step(1.5,material)*(1.0-step(2.5,material));
+            float fabric=step(3.5,material);
+            float angle=clamp(abs(dot(n,viewDir)),0.0,1.0);
+            float detail=close*mix(.42,1.0,smoothstep(.08,.43,angle));
+            if(uMaterialReady){
+              vec2 tileOffset=vec2((stone+fabric)*.5,step(2.5,material)*.5);
+              vec2 uv=materialUV(vWorld,n,wood,stone,fabric);
+              // Stay 12 pixels inside each 512px quadrant to avoid neighboring
+              // tiles bleeding into the near-field mip levels.
+              vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
+              float luma=dot(texel,vec3(.2126,.7152,.0722));
+              float strength=mix(.39,.65,wood);
+              strength=mix(strength,.52,stone);
+              strength=mix(strength,.54,fabric);
+              albedo*=1.0+clamp((luma-.54)*strength,-.28,.24)*detail;
+            }else{
+              // Neutral, cheap texture-like grain if the offline photo fails.
+              vec2 uv=materialUV(vWorld,n,wood,stone,fabric);
+              float fine=sin(uv.x*34.0+sin(uv.y*41.0))*sin(uv.y*71.0+uv.x*24.0);
+              albedo*=1.0+fine*.032*detail;
+            }
           }
           vec3 indirect=mix(vec3(.49,.48,.46),vec3(.70,.73,.77),sky);
           vec3 lit=albedo*(indirect+direct*vec3(.39,.36,.31));
           if(material>4.5&&material<5.5||roofPane>.5){
             float reflected=clamp(.15+.62*edge+.18*sky,.12,.78);
             float horizon=smoothstep(-.6,.4,reflect(-viewDir,n).y);
-            vec3 reflection=mix(vec3(.22,.30,.31),vec3(.70,.81,.87),horizon);
-            lit=mix(lit,reflection,reflected)+pow(spec,32.0)*.085;
+            vec3 reflectedRay=reflect(-viewDir,n);
+            float skyline=smoothstep(-.14,.06,reflectedRay.y)-smoothstep(.10,.34,reflectedRay.y);
+            vec3 reflection=mix(vec3(.22,.28,.28),vec3(.69,.79,.84),horizon);
+            reflection=mix(reflection,vec3(.46,.54,.55),skyline*.22);
+            lit=mix(lit,reflection,reflected)+pow(spec,42.0)*.055;
           }else{
             float gloss=material>5.5&&material<6.5?.15:material>3.5?.016:.043;
             lit+=vec3(1.0,.96,.87)*pow(spec,17.0)*gloss;
@@ -192,10 +222,47 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.program=gl.createProgram();shaders.forEach(s=>gl.attachShader(this.program,s));gl.linkProgram(this.program);
         if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.program));
       } finally {shaders.forEach(s=>gl.deleteShader(s));}
-      this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass")};
+      this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass"),atlas:gl.getUniformLocation(this.program,"uMaterialAtlas"),atlasReady:gl.getUniformLocation(this.program,"uMaterialReady")};
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
+      this.loadMaterialAtlas();
+    }
+    loadMaterialAtlas() {
+      const gl=this.gl,texture=gl.createTexture();
+      this.atlasTexture=texture;
+      this.atlasReady=false;
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D,texture);
+      gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,1,1,0,gl.RGB,gl.UNSIGNED_BYTE,new Uint8Array([138,138,138]));
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      const cached=this.atlasImage,image=cached||new Image();
+      this.atlasImage=image;
+      const upload=()=>{
+        if(this.disposed||gl.isContextLost()||this.atlasTexture!==texture||!image.naturalWidth)return;
+        try {
+          const w=image.naturalWidth,h=image.naturalHeight;
+          if(w!==1024||h!==1024||w>gl.getParameter(gl.MAX_TEXTURE_SIZE))return;
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D,texture);
+          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB,gl.RGB,gl.UNSIGNED_BYTE,image);
+          // This versioned atlas is POT; fallback remains complete without mips.
+          gl.generateMipmap(gl.TEXTURE_2D);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+          this.atlasReady=true;
+          this.request();
+        } catch (_) { /* Missing/unreadable asset leaves the neutral fallback. */ }
+      };
+      if(image.complete&&image.naturalWidth)upload();
+      else image.addEventListener("load",upload,{once:true,signal:this.abort.signal});
+      if(!cached){
+        image.crossOrigin="anonymous";
+        image.src=materialAtlasUrl;
+      }
     }
     upload(geometry, previous, dynamic=false) {
       const gl=this.gl,mesh=previous||{buffers:[gl.createBuffer(),gl.createBuffer(),gl.createBuffer()]};
@@ -761,10 +828,10 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       // In an eye-level room the missing ceiling reads as open sky, unlike
       // cutaway mode. Cover enclosed rooms only; keep the atrium, stairs, and terrace exposed.
-      const ceiling=mix(wall,[.79,.83,.82],.2);
+      const ceiling=mix(wall,[.91,.92,.90],.54);
       for(const {floor:roomFloor,rect:[x0,x1,z0,z1],door} of Object.values(ROOM_PLAN)){
         if(roomFloor!==floor||!door)continue;
-        this.material("stone",()=>this.box(g,(x0+x1)/2,y+2.97,(z0+z1)/2,x1-x0+.01,.09,z1-z0+.01,ceiling));
+        this.material("auto",()=>this.box(g,(x0+x1)/2,y+2.97,(z0+z1)/2,x1-x0+.01,.09,z1-z0+.01,ceiling));
       }
       const mesh=this.upload(g,old?.mesh);
       this.firstPersonShells[floor]={key,mesh};return mesh;
@@ -827,6 +894,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
       this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);
       gl.uniform3fv(this.loc.eye,this.cameraEye);const visibleFloor=this.activeFloor();
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
+      gl.uniform1i(this.loc.atlas,0);gl.uniform1i(this.loc.atlasReady,this.atlasReady?1:0);
       const wholeCampus=this.focusScene==="overview"&&!this.followId;
       gl.uniform4fv(this.loc.atriumRect,ATRIUM);
       gl.uniform1i(this.loc.roofGlass,0);
@@ -1054,7 +1123,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
     focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:.9;this.request();}
     reset(){if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
-    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.program)this.gl.deleteProgram(this.program);}}
+    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.atlasTexture)this.gl.deleteTexture(this.atlasTexture);if(this.program)this.gl.deleteProgram(this.program);}}
   }
   window.CompanyOffice3D={create:(root,callbacks)=>new Renderer(root,callbacks)};
 })();
