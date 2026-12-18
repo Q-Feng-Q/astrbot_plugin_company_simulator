@@ -4,36 +4,31 @@ import { readFile } from "node:fs/promises";
 
 // Load the browser ES module without changing the AstrBot plugin's package type.
 const source=await readFile(new URL("../views/office/office-layout.js",import.meta.url),"utf8");
-const { FLOOR_Y, ROOM_PLAN, TEAM_SCENES, scenePoint, campusWalkable, buildCampusFloor, seatWorld, seatScene, seatFacing } =
+const { FLOOR_Y, ROOM_PLAN, TEAM_SCENES, scenePoint, campusWalkable, buildCampusFloor, buildCampusExterior, seatWorld, seatScene, seatFacing } =
   await import("data:text/javascript;base64,"+Buffer.from(source).toString("base64"));
 
 const floor=(n)=>FLOOR_Y[n];
 const defaultSeats=Object.fromEntries(Array.from({length:28},(_,i)=>["desk-"+(i+1),
   {x:[9,29,49,69,19,39,59][i%7], y:[16,16,16,16,49,49,49][i%7]}]));
 
-test("all fifteen campus destinations have a walkable spawn and indoor rooms connect to their corridor",()=>{
-  assert.equal(Object.keys(ROOM_PLAN).length,15);
-  assert.deepEqual(FLOOR_Y,[.02,3.42,6.82]);
-  for(const [id,room] of Object.entries(ROOM_PLAN)){
+test("campus destinations and lift landings are walkable",()=>{
+  assert.deepEqual(FLOOR_Y,[.02,3.82,7.62,11.42]);
+  for(const id of ["f1-reception","f1-security","f1-delivery","f1-atrium","f2-hr","f3-secretary","f3-terrace","roof-garden","outdoor-parking"])
+    assert.ok(ROOM_PLAN[id],id);
+  for(const id of Object.keys(ROOM_PLAN)){
     const [x,y,z]=scenePoint(id);
     assert.ok(campusWalkable(x,z,y,defaultSeats),id+" spawn");
-    if(room.door){
-      const [dx,dz]=room.door;
-      assert.ok(campusWalkable(dx,dz,y,defaultSeats),id+" doorway");
-      assert.ok(!campusWalkable(dx+1.4,dz,y,defaultSeats),id+" adjacent wall");
-      for(let progress=0;progress<=1;progress+=.125)
-        assert.ok(campusWalkable(dx,dz*progress,y,defaultSeats),id+" corridor approach");
-    }
   }
+  for(const y of FLOOR_Y)assert.ok(campusWalkable(49,20,y,defaultSeats),`lift at ${y}`);
 });
-test("parking pedestrian crossing and elevator approach connect, but exterior walls and cars block",()=>{
-  for(let x=-28;x<=15;x+=.25)assert.ok(campusWalkable(x,0,floor(0),defaultSeats),x);
-  assert.equal(campusWalkable(-16,-3,floor(0),defaultSeats),false);
-  assert.equal(campusWalkable(-25.6,2.56,floor(0),defaultSeats),false);
-  for(const y of FLOOR_Y)assert.ok(campusWalkable(14.25,0,y,defaultSeats));
-  assert.equal(campusWalkable(-24,0,floor(1),defaultSeats),false);
+test("atrium void and skylight block upper-level movement, not ground movement",()=>{
+  assert.equal(campusWalkable(26,20,floor(0),defaultSeats),true);
+  for(let n=1;n<FLOOR_Y.length;n++)assert.equal(campusWalkable(26,20,floor(n),defaultSeats),false);
+  assert.equal(campusWalkable(26,4,floor(3),defaultSeats),false,"roof equipment restricted");
+  assert.equal(campusWalkable(-40,38,floor(0),defaultSeats),false,"outside lot");
+  for(const x of [-.3,-.15,-.05,0,.05,.15,.3]) assert.ok(campusWalkable(x,30,floor(0),defaultSeats), "parking entry remains continuous");
 });
-test("the original 28 IDs occupy four seven-seat offices on three elevations",()=>{
+test("28 unique seats distributed among four 2F teams",()=>{
   const positions=Object.entries(defaultSeats).map(([id,pos])=>[id,seatWorld(pos,id)]);
   assert.equal(new Set(positions.map(([,p])=>p.join(","))).size,28);
   for(const [id,[x,y,z]] of positions){
@@ -44,25 +39,30 @@ test("the original 28 IDs occupy four seven-seat offices on three elevations",()
     assert.ok(campusWalkable(x,z+1.47*seatFacing(id),y,defaultSeats),id+" aisle");
   }
   assert.deepEqual(TEAM_SCENES.map(scene=>positions.filter(([id])=>seatScene(id)===scene).length),[7,7,7,7]);
-  assert.deepEqual(TEAM_SCENES.map(scene=>ROOM_PLAN[scene].floor),[0,0,1,2]);
-  for(const [x,z,floor] of [[-6.5,-5,0],[-1,5,1],[-5,5,2]]) {
-    assert.ok(!campusWalkable(x,z,FLOOR_Y[floor],defaultSeats),"cannot walk through team partition");
-  }
+  assert.deepEqual(TEAM_SCENES.map(scene=>ROOM_PLAN[scene].floor),[1,1,1,1]);
 });
-test("meeting layout draws twelve distinct chairs, without drawing ground furniture on the other floors",()=>{
-  const geom=FLOOR_Y.map((_,f)=>{
+test("renderer emits finite geometry at all four elevations",()=>{
+  for(const [f,y] of FLOOR_Y.entries()){
     const boxes=[], palette=Object.fromEntries(["edge","wall","desk","surface","window","floor","plant","lamp","accent"].map(k=>[k,[.7,.7,.7]]));
     buildCampusFloor({palette,box:(_, ...args)=>boxes.push(args),sphere:()=>{},cylinder:()=>{}},{},f);
-    return boxes;
-  });
-  const conferenceSeats=geom[0].filter(([x,y,z,w,h,d])=>x>=4&&x<=9&&z< -4.9&&z> -8&&w===.48&&h===.12&&d===.47);
-  assert.equal(conferenceSeats.length,12);
-  const cafeSeats=geom[0].filter(([x,y,z,w,h,d])=>x>=-5&&x<=11&&z>4.55&&z<6.85&&w===.48&&h===.12&&d===.47);
-  assert.equal(cafeSeats.length,24);
-  const parkingLines=geom[0].filter(([x,y,z,w])=>x===-25.6&&w===5.14);
-  assert.equal(parkingLines.length-2,8);
-  for(const [f,boxes] of geom.entries()){
-    assert.ok(boxes.length>100);
-    assert.ok(boxes.every(([,y])=>y>=FLOOR_Y[f]-.2));
+    assert.ok(boxes.length>40,`elevation ${f} rendered detailed geometry`);
+    assert.ok(boxes.every(args=>args.slice(0,6).every(Number.isFinite)));
+    assert.ok(boxes.some(([,top])=>Math.abs(top-y)<.4),`elevation ${f} platform exists`);
+    if(f===0){
+      for(const [id,capacity] of [["f1-meeting",12],["f1-cafeteria",24]]){
+        const [a,b,c,d]=ROOM_PLAN[id].rect;
+        const chairs=boxes.filter(([x,,z,w,h,depth])=>x>a&&x<b&&z>c&&z<d&&w===.47&&h===.12&&depth===.45);
+        assert.equal(chairs.length,capacity,id+" rendered chair count");
+      }
+    }
   }
+});
+
+test("whole-building exterior spans all three indoor floors",()=>{
+  const boxes=[], palette=Object.fromEntries(["wall","window","surface"].map(k=>[k,[.7,.7,.7]]));
+  buildCampusExterior({palette,box:(_, ...args)=>boxes.push(args)},{});
+  assert.ok(boxes.length>150, "facade panels and structural lines");
+  assert.ok(boxes.every(args=>args.slice(0,6).every(Number.isFinite)));
+  for(const y of FLOOR_Y.slice(0,3))
+    assert.ok(boxes.some(([,center,,,height])=>center>y&&center<y+3.8&&height>2),"full-height glazing at "+y);
 });

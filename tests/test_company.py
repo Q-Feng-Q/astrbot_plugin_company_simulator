@@ -3,6 +3,7 @@ import copy
 import importlib
 import json
 import logging
+import re
 import sys
 import tempfile
 import types
@@ -60,13 +61,16 @@ class CoreTests(unittest.TestCase):
         rooms=[room for floor in building['floors'] for room in floor['rooms']]
         teams = [room for room in rooms if room["kind"] == "team-office"]
         self.assertEqual([room["capacity"] for room in teams], [7, 7, 7, 7])
-        self.assertEqual([sum(r["kind"] == "team-office" for r in f["rooms"]) for f in building["floors"]], [2, 1, 1])
+        self.assertEqual([sum(r["kind"] == "team-office" for r in f["rooms"]) for f in building["floors"]], [0, 4, 0])
         self.assertEqual(len(SEAT_ROOMS), 28)
-        for target, floor in (("f1-team-b", 1), ("f2-team-c", 2), ("f3-team-d", 3)):
+        for target, floor in (("f1-team-b", 2), ("f2-team-c", 2), ("f3-team-d", 2), ("roof-garden", 4), ("f1-atrium", 1)):
             self.apply("chairman", {"op":"move", "scene_id":target})
             self.assertEqual(self.company.state["chairman"]["floor"], floor)
         self.assertEqual(next(room['capacity'] for room in rooms if room['id']=='meeting-room'),12)
         self.assertEqual(building['outdoor']['id'],'parking')
+        self.assertEqual(building['rooftop']['id'],'roof-garden')
+        self.apply('chairman_move',{'floor':4})
+        self.assertEqual(self.company.state['chairman']['scene'],'roof-garden')
         self.apply('chairman_instruction',{'command':'大家好，今天辛苦了','target_scene':'f1-meeting'})
         chairman=self.company.view()['chairman']
         self.assertEqual(chairman['scene'],'meeting-room')
@@ -77,6 +81,17 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(self.company.state['chairman']['speech'],'大家好，今天辛苦了')
         self.assertEqual(self.company.state['chairman']['current_task'],'前往室外停车区')
         self.assertTrue(any(actor['id']=='chairman' for actor in self.company.view()['actors']))
+
+    def test_scene_catalog_matches_renderer_view_ids(self):
+        campus = self.company.state["building"]
+        expected = {room["view_id"] for floor in campus["floors"] for room in floor["rooms"]}
+        expected.update(campus[key]["view_id"] for key in ("outdoor", "rooftop"))
+        source = (ROOT / "views/office/office-layout.js").read_text(encoding="utf-8")
+        model = source.split("export const ROOM_PLAN={", 1)[1].split("\n};", 1)[0]
+        declared = set(re.findall(r'^\s*"([^"]+)":', model, re.M))
+        self.assertEqual(expected, declared)
+        self.assertIn("f1-atrium", expected)
+        self.assertNotIn("roof-garden", {room["view_id"] for floor in campus["floors"] for room in floor["rooms"]})
 
     def test_legacy_layout_migration_and_import(self):
         raw=copy.deepcopy(self.company.state)
@@ -116,13 +131,26 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(restored.state["employees"], raw["employees"])
         self.assertEqual(Company(self.path, self.company.theme_dir).state["layout"], restored.state["layout"])
 
+    def test_upgrade_split_campus_preserves_assignments_and_normalizes_old_floor(self):
+        raw = copy.deepcopy(self.company.state)
+        raw["layout_version"] = 2
+        raw["layout"]["desk-1"] = {"x": 11, "y": 17}
+        raw["chairman"].update(scene="f3-team-d", floor=3, position={"x":0,"y":2,"z":0})
+        self.path.write_text(json.dumps(raw), encoding="utf-8")
+        updated = Company(self.path, self.company.theme_dir)
+        self.assertEqual(updated.state["chairman"]["scene"], "team-office-d")
+        self.assertEqual(updated.state["chairman"]["floor"], 2)
+        self.assertEqual(updated.state["layout"]["desk-1"], {"x":11,"y":17})
+        self.assertEqual(updated.state["employees"], raw["employees"])
+        self.assertEqual(updated.state["layout_version"], 3)
+
     def test_layout_overlap_is_local_to_each_team_office(self):
         layout = copy.deepcopy(self.company.state["layout"])
         self.assertEqual(layout["desk-1"], layout["desk-8"])
-        self.apply("scene", {"layout":layout, "layout_version":2})
+        self.apply("scene", {"layout":layout, "layout_version":3})
         layout["desk-2"] = layout["desk-1"]
         with self.assertRaises(ValueError):
-            self.apply("scene", {"layout":layout, "layout_version":2})
+            self.apply("scene", {"layout":layout, "layout_version":3})
 
     def test_employee_robot_id_and_old_record_migration(self):
         person = copy.deepcopy(self.company.state['employees'][0])

@@ -337,3 +337,10 @@ body[data-style="festival"] .office-scene::after { content:"✦　✿　✦";pos
 @media(max-width:730px){.office-scene.has-webgl .camera-tools button{height:36px;min-width:32px}}
 
 #flatTeamOfficeControl{margin-bottom:9px}#flatTeamOfficeControl[hidden]{display:none}
+
+/* Keep the full C+ floor names readable without a scrolled-off roof shortcut. */
+.campus-floors button{white-space:normal;line-height:1.25}
+@media(max-width:480px){
+  .campus-floors{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:stretch}
+  .campus-floors button{min-width:0;padding-inline:3px}
+}

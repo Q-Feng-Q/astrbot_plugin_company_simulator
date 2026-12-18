@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.7.1"
+VERSION = "0.8.0"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -19,8 +19,8 @@ SEATS = [f"desk-{i}" for i in range(1, 29)]
 TEAM_OFFICES = ("public-office", "team-office-b", "team-office-c", "team-office-d")
 SEAT_ROOMS = {seat: TEAM_OFFICES[i // 7] for i, seat in enumerate(SEATS)}
 # Interior position ranges in world metres; must match seatMap() in office-layout.js.
-TEAM_POSITION_RANGES = dict(zip(TEAM_OFFICES, ((7.2, 7.6), (7.2, 7.6), (14.7, 5.6), (8.7, 5.6))))
-LAYOUT_VERSION = 2
+TEAM_POSITION_RANGES = dict(zip(TEAM_OFFICES, ((13.7, 5.2), (14.7, 5.2), (11.2, 9.2), (11.2, 6.2))))
+LAYOUT_VERSION = 3
 LIVE = {"queued", "running", "blocked", "interrupted"}
 EVENTS = [
     ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
@@ -43,32 +43,53 @@ EVENTS = [
 
 # 董事长可移动到的真实公司场景。坐标是 3D 场景使用的逻辑位置，前端可以按楼层
 # 重新投影；保存 scene ID 后即使更换视角或主题也不会丢失位置。
-CHAIRMAN_SCENES = {
-    "public-office": {"floor": 1, "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
-    "team-office-b": {"floor": 1, "position": {"x": 0.0, "y": 0.0, "z": 0.0}},
-    "team-office-c": {"floor": 2, "position": {"x": 0.0, "y": 1.0, "z": 0.0}},
-    "team-office-d": {"floor": 3, "position": {"x": 0.0, "y": 2.0, "z": 0.0}},
-    "meeting-room": {"floor": 1, "position": {"x": 3.5, "y": 0.0, "z": -1.4}},
-    "tea-room": {"floor": 1, "position": {"x": 4.2, "y": 0.0, "z": 2.2}},
-    "restroom": {"floor": 1, "position": {"x": -3.8, "y": 0.0, "z": 3.1}},
-    "cafeteria": {"floor": 1, "position": {"x": 5.0, "y": 0.0, "z": 4.0}},
-    "supervisor-office-a": {"floor": 2, "position": {"x": -2.4, "y": 1.0, "z": -1.2}},
-    "supervisor-office-b": {"floor": 2, "position": {"x": 2.4, "y": 1.0, "z": -1.2}},
-    "manager-lounge": {"floor": 2, "position": {"x": 0.0, "y": 1.0, "z": 2.2}},
-    "chairman-office": {"floor": 3, "position": {"x": 0.0, "y": 2.0, "z": -1.0}},
-    "executive-lounge": {"floor": 3, "position": {"x": 2.8, "y": 2.0, "z": 2.0}},
-    "archive-room": {"floor": 3, "position": {"x": -2.8, "y": 2.0, "z": 2.0}},
-    "parking": {"floor": 0, "position": {"x": 0.0, "y": -1.0, "z": 6.0}},
-}
-# 页面和渲染器使用的场景 ID 别名，统一映射到持久化场景。
-CHAIRMAN_SCENE_ALIASES = {
-    "f1-open": "public-office", "f1-meeting": "meeting-room",
-    "f1-team-b": "team-office-b", "f2-team-c": "team-office-c", "f3-team-d": "team-office-d",
-    "f1-lounge": "tea-room", "f1-bathroom": "restroom",
-    "f1-cafeteria": "cafeteria", "f2-manager-a": "supervisor-office-a",
-    "f2-manager-b": "supervisor-office-b", "f3-chairman": "chairman-office",
-    "outdoor-parking": "parking",
-}
+# 场景目录的永久 ID 继续用于存档和旧指令；视图 ID 可随楼层重排。
+# 每条记录：ID、显示名、容量、用途、视图 ID、旧存档采用的逻辑位置。
+FLOOR_CATALOG = (
+    ("1F · 公共接待与后勤", (
+        ("reception", "主入口及前台", 8, "reception", "f1-reception", (0, 0, 0)),
+        ("security", "保安室", 2, "service", "f1-security", (0, 0, 0)),
+        ("atrium", "中庭大厅", 24, "atrium", "f1-atrium", (0, 0, 0)),
+        ("meeting-room", "访客会议室", 12, "meeting", "f1-meeting", (3.5, 0, -1.4)),
+        ("tea-room", "茶水间", 6, "lounge", "f1-lounge", (4.2, 0, 2.2)),
+        ("cafeteria", "食堂", 24, "cafeteria", "f1-cafeteria", (5, 0, 4)),
+        ("delivery", "收发与后勤区", 3, "service", "f1-delivery", (0, 0, 0)),
+        ("restroom", "一楼卫生间", 4, "service", "f1-bathroom", (-3.8, 0, 3.1)),
+    )),
+    ("2F · 员工办公与管理", (
+        ("public-office", "团队办公室 A", 7, "team-office", "f2-open", (0, 1, 0)),
+        ("team-office-b", "团队办公室 B", 7, "team-office", "f2-team-b", (0, 1, 0)),
+        ("team-office-c", "团队办公室 C", 7, "team-office", "f2-team-c", (0, 1, 0)),
+        ("team-office-d", "团队办公室 D", 7, "team-office", "f2-team-d", (0, 1, 0)),
+        ("supervisor-office-a", "主管办公室 A", 3, "office", "f2-manager-a", (-2.4, 1, -1.2)),
+        ("supervisor-office-b", "主管办公室 B", 3, "office", "f2-manager-b", (2.4, 1, -1.2)),
+        ("internal-meeting", "内部小会议室", 6, "meeting", "f2-internal-meeting", (0, 1, 0)),
+        ("hr-office", "人事与财务室", 4, "office", "f2-hr", (0, 1, 0)),
+        ("manager-lounge", "员工休息区", 8, "lounge", "f2-manager-lounge", (0, 1, 2.2)),
+        ("utility", "打印与设备间", 3, "service", "f2-utility", (0, 1, 0)),
+        ("restroom-2", "二楼卫生间", 4, "service", "f2-bathroom", (0, 1, 0)),
+    )),
+    ("3F · 董事长与高管会客", (
+        ("chairman-office", "董事长套间", 8, "executive", "f3-chairman", (0, 2, -1)),
+        ("secretary-office", "秘书与等候区", 6, "office", "f3-secretary", (0, 2, 0)),
+        ("executive-meeting", "高管会议室", 8, "meeting", "f3-executive-meeting", (0, 2, 0)),
+        ("executive-lounge", "董事会客厅", 12, "meeting", "f3-executive-lounge", (2.8, 2, 2)),
+        ("archive-room", "档案室", 2, "service", "f3-archive-room", (-2.8, 2, 2)),
+        ("restroom-3", "三楼卫生间", 4, "service", "f3-bathroom", (0, 2, 0)),
+        ("terrace", "三楼退台花园", 12, "terrace", "f3-terrace", (0, 2, 0)),
+    )),
+)
+PARKING = ("parking", "室外停车区", 8, "outdoor", "outdoor-parking", (0, -1, 6))
+ROOF = ("roof-garden", "屋顶天台", 16, "roof", "roof-garden", (0, 3, 0))
+SCENES = [(index, room) for index, (_, entries) in enumerate(FLOOR_CATALOG, 1)
+          for room in entries] + [(0, PARKING), (4, ROOF)]
+CHAIRMAN_SCENES = {room[0]: {"floor": floor, "position": dict(zip(("x", "y", "z"), room[5]))}
+                   for floor, room in SCENES}
+CHAIRMAN_SCENE_ALIASES = {room[4]: room[0] for _, room in SCENES}
+CHAIRMAN_SCENE_ALIASES.update({
+    "f1-open": "public-office", "f1-team-b": "team-office-b", "f3-team-d": "team-office-d",
+    "open": "public-office", "meeting": "meeting-room", "lounge": "tea-room", "roof": "roof-garden",
+})
 
 
 def now():
@@ -127,14 +148,14 @@ def nearest_open(seat, x, y, occupied):
     return result
 
 
-def complete_layout(layout, legacy=False):
+def complete_layout(layout, legacy=False, repair=False):
     """补齐新房间布局；旧大办公室坐标按工位相对默认位置迁移。"""
     if not isinstance(layout, dict) or not set(layout).issubset(SEATS):
         raise ValueError(f"布局只能包含 {SEATS[0]} 至 {SEATS[-1]}")
     defaults = default_layout()
-    result = {} if legacy else copy.deepcopy(layout)
+    result = {} if legacy or repair else copy.deepcopy(layout)
     occupied = {room: [] for room in TEAM_OFFICES}
-    if not legacy:
+    if not legacy and not repair:
         for seat, pos in result.items():
             if not seat_position(pos):
                 raise ValueError("工位位置格式无效或超出房间范围")
@@ -153,6 +174,8 @@ def complete_layout(layout, legacy=False):
                 raise ValueError("旧布局工位位置格式无效或超出范围")
             x = min(78, max(0, x + pos["x"] - [5, 17, 29, 41, 53, 65, 77][i % 7]))
             y = min(65, max(0, y + pos["y"] - [8, 25, 42, 59][i // 7]))
+        elif repair and seat in layout and seat_position(layout[seat]):
+            x, y = layout[seat]["x"], layout[seat]["y"]
         group = occupied[SEAT_ROOMS[seat]]
         if overlaps(seat, x, y, group):
             x, y = nearest_open(seat, x, y, group)
@@ -162,31 +185,14 @@ def complete_layout(layout, legacy=False):
 
 
 def default_building():
-    """公司三层楼与室外区域的静态场景目录。"""
+    """三层室内空间、室外停车及独立屋顶场景。"""
+    def room_fields(room):
+        return dict(zip(("id", "name", "capacity", "kind", "view_id"), room[:5]))
     return {
-        "floors": [
-            {"id": "floor-1", "name": "1F · 公共办公层", "rooms": [
-                {"id": "public-office", "name": "团队办公室 A", "capacity": 7, "kind": "team-office"},
-                {"id": "team-office-b", "name": "团队办公室 B", "capacity": 7, "kind": "team-office"},
-                {"id": "meeting-room", "name": "会议室", "capacity": 12, "kind": "meeting"},
-                {"id": "tea-room", "name": "茶水间", "capacity": 6, "kind": "lounge"},
-                {"id": "restroom", "name": "卫生间", "capacity": 4, "kind": "service"},
-                {"id": "cafeteria", "name": "食堂", "capacity": 24, "kind": "cafeteria"},
-            ]},
-            {"id": "floor-2", "name": "2F · 管理层", "rooms": [
-                {"id": "team-office-c", "name": "团队办公室 C", "capacity": 7, "kind": "team-office"},
-                {"id": "supervisor-office-a", "name": "主管办公室 A", "capacity": 3, "kind": "office"},
-                {"id": "supervisor-office-b", "name": "主管办公室 B", "capacity": 3, "kind": "office"},
-                {"id": "manager-lounge", "name": "管理层休息区", "capacity": 8, "kind": "lounge"},
-            ]},
-            {"id": "floor-3", "name": "3F · 董事长层", "rooms": [
-                {"id": "team-office-d", "name": "团队办公室 D", "capacity": 7, "kind": "team-office"},
-                {"id": "chairman-office", "name": "董事长办公室", "capacity": 8, "kind": "executive"},
-                {"id": "executive-lounge", "name": "董事会客厅", "capacity": 12, "kind": "meeting"},
-                {"id": "archive-room", "name": "公司档案室", "capacity": 2, "kind": "service"},
-            ]},
-        ],
-        "outdoor": {"id": "parking", "name": "室外停车区", "capacity": 8, "kind": "outdoor"},
+        "floors": [{"id": f"floor-{n}", "name": name, "rooms": [room_fields(room) for room in rooms]}
+                   for n, (name, rooms) in enumerate(FLOOR_CATALOG, 1)],
+        "outdoor": room_fields(PARKING), "rooftop": room_fields(ROOF),
+        "footprint": {"width": 52, "depth": 40},
     }
 
 
@@ -281,13 +287,15 @@ class Company:
                             raise ValueError(key)
                     self.state.update(raw)
                     self.state["schema_version"] = 3
-                    legacy_layout = raw.get("layout_version") != LAYOUT_VERSION
-                    self.state["layout"] = complete_layout(raw["layout"], legacy=legacy_layout)
-                    if legacy_layout:
+                    old_layout_version = raw.get("layout_version", 1)
+                    legacy_layout = old_layout_version == 1
+                    campus_upgrade = old_layout_version == 2
+                    self.state["layout"] = complete_layout(raw["layout"], legacy=legacy_layout, repair=campus_upgrade)
+                    if legacy_layout or campus_upgrade:
                         for stack in ("scene_undo", "scene_redo"):
                             for snapshot in self.state[stack]:
                                 if isinstance(snapshot, dict) and isinstance(snapshot.get("layout"), dict):
-                                    snapshot["layout"] = complete_layout(snapshot["layout"], legacy=True)
+                                    snapshot["layout"] = complete_layout(snapshot["layout"], legacy=legacy_layout, repair=campus_upgrade)
                     self.state["layout_version"] = LAYOUT_VERSION
                     # The catalog describes the shipped campus, not user data.
                     self.state["building"] = default_building()
@@ -297,6 +305,16 @@ class Company:
                         chairman = self.state["chairman"]
                         for key, value in default_chairman().items():
                             chairman.setdefault(key, copy.deepcopy(value))
+                        old_scene = chairman.get("scene")
+                        if not isinstance(old_scene, str):
+                            old_scene = "chairman-office"
+                        new_scene = CHAIRMAN_SCENE_ALIASES.get(old_scene, old_scene)
+                        if new_scene not in CHAIRMAN_SCENES:
+                            new_scene = "chairman-office"
+                        target = CHAIRMAN_SCENES[new_scene]
+                        if chairman.get("floor") != target["floor"]:
+                            chairman["position"] = copy.deepcopy(target["position"])
+                        chairman.update(scene=new_scene, floor=target["floor"])
                     if not isinstance(self.state.get("patrols", {}), dict):
                         self.state["patrols"] = {}
                     for employee in self.state.get("employees", []):
@@ -439,9 +457,10 @@ class Company:
             raise ValueError("主题尚未安装")
         layout = data.get("layout", self.state["layout"])
         version = data.get("layout_version", LAYOUT_VERSION)
-        if "layout" in data and (type(version) is not int or version not in (1, LAYOUT_VERSION)):
+        if "layout" in data and (type(version) is not int or version not in (1, 2, LAYOUT_VERSION)):
             raise ValueError("不支持该布局文件版本")
-        layout = complete_layout(layout, legacy="layout" in data and version == 1)
+        layout = complete_layout(layout, legacy="layout" in data and version == 1,
+                                 repair="layout" in data and version == 2)
         decorations = data.get("decorations", self.state["decorations"])
         if not isinstance(decorations, dict) or any(k not in SEATS or not isinstance(v, str) or v not in DECOS for k, v in decorations.items()):
             raise ValueError("未知装饰或工位")
@@ -571,7 +590,7 @@ class Company:
             else:
                 if re.search(r"巡查|巡视|巡检|巡逻|巡一圈|检查一下公司", title):
                     s.setdefault("patrols", {})[person["id"]] = {
-                        "scene_route": ["open", "meeting", "lounge", "open"],
+                        "scene_route": ["f2-open", "f2-manager-a", "f2-internal-meeting", "f2-team-d", "f2-open"],
                         "route_started_at": stamp(), "route_loop_seconds": 48,
                     }
                     self.activity(f"{person['name']}开始巡查公司，镜头可跟随并自动切换场景", "life", person["id"])
@@ -582,7 +601,7 @@ class Company:
         elif action == "chairman_move":
             target = data.get("scene")
             if not target and data.get("floor") is not None:
-                floor = integer(data.get("floor"), 0, 3)
+                floor = integer(data.get("floor"), 0, 4)
                 target = next((key for key, value in CHAIRMAN_SCENES.items() if value["floor"] == floor), "")
             chairman = self.chairman_move(target)
             self.activity(f"虚拟董事长{chairman['current_task']}", "chairman", "chairman")

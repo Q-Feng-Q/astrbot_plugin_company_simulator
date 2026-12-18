@@ -22,38 +22,66 @@
   const seatRoom = seat => TEAM_ROOMS[Math.floor((Number(String(seat).replace("desk-",""))-1)/7)] || TEAM_ROOMS[0];
   const seatLabel = seat => sceneInfo(seatRoom(seat)).label+" · "+seat.replace("desk-","工位 ");
   const fallbackScenes = [
-    {id:"public-office",name:"团队办公室 A",capacity:7,floor:"1F · 公共办公层"},
-    {id:"team-office-b",name:"团队办公室 B",capacity:7,floor:"1F · 公共办公层"},
-    {id:"meeting-room",name:"会议室",capacity:12,floor:"1F · 公共办公层"},
-    {id:"tea-room",name:"茶水间",floor:"1F · 公共办公层"},
-    {id:"restroom",name:"卫生间",floor:"1F · 公共办公层"},
-    {id:"cafeteria",name:"食堂",floor:"1F · 公共办公层"},
-    {id:"team-office-c",name:"团队办公室 C",capacity:7,floor:"2F · 管理层"},
-    {id:"supervisor-office-a",name:"主管办公室 A",floor:"2F · 管理层"},
-    {id:"supervisor-office-b",name:"主管办公室 B",floor:"2F · 管理层"},
-    {id:"manager-lounge",name:"管理层休息区",floor:"2F · 管理层"},
-    {id:"team-office-d",name:"团队办公室 D",capacity:7,floor:"3F · 董事长层"},
-    {id:"chairman-office",name:"董事长办公室",floor:"3F · 董事长层"},
-    {id:"executive-lounge",name:"董事会客厅",floor:"3F · 董事长层"},
-    {id:"archive-room",name:"公司档案室",floor:"3F · 董事长层"},
-    {id:"parking",name:"室外停车区",floor:"室外"}
+    {id:"reception",name:"主入口及前台",floor:"1F · 接待与后勤"},
+    {id:"atrium",name:"中庭大厅",floor:"1F · 接待与后勤"},
+    {id:"meeting-room",name:"访客会议室",floor:"1F · 接待与后勤",capacity:12},
+    {id:"tea-room",name:"茶水间",floor:"1F · 接待与后勤",capacity:6},
+    {id:"restroom",name:"卫生间",floor:"1F · 接待与后勤",capacity:4},
+    {id:"cafeteria",name:"食堂",floor:"1F · 接待与后勤",capacity:24},
+    {id:"security",name:"安保室",floor:"1F · 接待与后勤"},
+    {id:"delivery",name:"收发室",floor:"1F · 接待与后勤"},
+    {id:"public-office",name:"团队办公区 A",floor:"2F · 团队办公与管理",capacity:7},
+    {id:"team-office-b",name:"团队办公区 B",floor:"2F · 团队办公与管理",capacity:7},
+    {id:"team-office-c",name:"团队办公区 C",floor:"2F · 团队办公与管理",capacity:7},
+    {id:"team-office-d",name:"团队办公区 D",floor:"2F · 团队办公与管理",capacity:7},
+    {id:"supervisor-office-a",name:"主管办公室 A",floor:"2F · 团队办公与管理",capacity:3},
+    {id:"supervisor-office-b",name:"主管办公室 B",floor:"2F · 团队办公与管理",capacity:3},
+    {id:"manager-lounge",name:"管理层休息区",floor:"2F · 团队办公与管理",capacity:8},
+    {id:"hr-office",name:"人事办公室",floor:"2F · 团队办公与管理"},
+    {id:"internal-meeting",name:"内部会议室",floor:"2F · 团队办公与管理"},
+    {id:"utility",name:"设备间",floor:"2F · 团队办公与管理"},
+    {id:"restroom-2",name:"二楼卫生间",floor:"2F · 团队办公与管理"},
+    {id:"chairman-office",name:"董事长办公室",floor:"3F · 董事长与高管",capacity:8},
+    {id:"executive-lounge",name:"高管会客厅",floor:"3F · 董事长与高管",capacity:12},
+    {id:"archive-room",name:"公司档案室",floor:"3F · 董事长与高管",capacity:2},
+    {id:"secretary-office",name:"秘书办公室",floor:"3F · 董事长与高管"},
+    {id:"executive-meeting",name:"高管会议室",floor:"3F · 董事长与高管"},
+    {id:"terrace",name:"三楼退台花园",floor:"3F · 董事长与高管"},
+    {id:"restroom-3",name:"三楼卫生间",floor:"3F · 董事长与高管"},
+    {id:"roof-garden",name:"屋顶天台",floor:"屋顶 · 天台"},
+    {id:"parking",name:"室外停车区",floor:"室外 · 停车区",capacity:8},
   ];
   const sceneViewIds = {
-    "public-office":"f1-open", "f1-open":"f1-open", open:"f1-open",
-    "team-office-b":"f1-team-b", "team-office-c":"f2-team-c", "team-office-d":"f3-team-d",
-    "meeting-room":"f1-meeting", "f1-meeting":"f1-meeting", meeting:"f1-meeting",
-    "tea-room":"f1-lounge", "f1-lounge":"f1-lounge", lounge:"f1-lounge",
-    restroom:"f1-bathroom", "f1-bathroom":"f1-bathroom", bathroom:"f1-bathroom",
-    cafeteria:"f1-cafeteria", "f1-cafeteria":"f1-cafeteria",
+    "reception":"f1-reception", "f1-reception":"f1-reception",
+    "atrium":"f1-atrium", "restroom-2":"f2-bathroom", "restroom-3":"f3-bathroom",
+    "meeting-room":"f1-meeting", "f1-meeting":"f1-meeting",
+    "tea-room":"f1-lounge", "f1-lounge":"f1-lounge",
+    "restroom":"f1-bathroom", "f1-bathroom":"f1-bathroom",
+    "cafeteria":"f1-cafeteria", "f1-cafeteria":"f1-cafeteria",
+    "security":"f1-security", "f1-security":"f1-security",
+    "delivery":"f1-delivery", "f1-delivery":"f1-delivery",
+    "public-office":"f2-open", "f2-open":"f2-open",
+    "team-office-b":"f2-team-b", "f2-team-b":"f2-team-b",
+    "team-office-c":"f2-team-c", "f2-team-c":"f2-team-c",
+    "team-office-d":"f2-team-d", "f2-team-d":"f2-team-d",
     "supervisor-office-a":"f2-manager-a", "f2-manager-a":"f2-manager-a",
     "supervisor-office-b":"f2-manager-b", "f2-manager-b":"f2-manager-b",
     "manager-lounge":"f2-manager-lounge", "f2-manager-lounge":"f2-manager-lounge",
-    "chairman-office":"f3-chairman", "f3-chairman":"f3-chairman", chairman:"f3-chairman",
+    "hr-office":"f2-hr", "f2-hr":"f2-hr",
+    "internal-meeting":"f2-internal-meeting", "f2-internal-meeting":"f2-internal-meeting",
+    "utility":"f2-utility", "f2-utility":"f2-utility",
+    "chairman-office":"f3-chairman", "f3-chairman":"f3-chairman",
     "executive-lounge":"f3-executive-lounge", "f3-executive-lounge":"f3-executive-lounge",
     "archive-room":"f3-archive-room", "f3-archive-room":"f3-archive-room",
-    parking:"outdoor-parking", "outdoor-parking":"outdoor-parking"
+    "secretary-office":"f3-secretary", "f3-secretary":"f3-secretary",
+    "executive-meeting":"f3-executive-meeting", "f3-executive-meeting":"f3-executive-meeting",
+    "terrace":"f3-terrace", "f3-terrace":"f3-terrace",
+    "roof-garden":"roof-garden",
+    "parking":"outdoor-parking", "outdoor-parking":"outdoor-parking",
+    "f1-open":"f2-open","f1-team-b":"f2-team-b","f3-team-d":"f2-team-d",open:"f2-open",meeting:"f1-meeting",lounge:"f1-lounge",
+    bathroom:"f1-bathroom",cafeteria:"f1-cafeteria",chairman:"f3-chairman"
   };
-  const sceneCanonicalIds = Object.fromEntries(Object.entries(sceneViewIds).map(([id,view])=>[view,id]));
+  const sceneCanonicalIds = Object.fromEntries(fallbackScenes.map(({id})=>[sceneViewIds[id],id]));
   const defaultPalette = {page_bg:"#f4f3ef",surface:"#fffdfa",ink:"#343735",muted:"#72776f",accent:"#df916b",accent_soft:"#f9e9dd",wall:"#fffaf0",floor:"#e7d8bd",floor_line:"#dac7a4",desk:"#b47b56",desk_edge:"#81543c",plant:"#669578",lamp:"#f5ca68",window:"#c9e5df",shadow:"#5c49302a"};
   let state, themes = [], providers = [], bots = [], bridge, renderer3d, polling = false, busy = false, editing = false, dragging = false, activeTab = "overview";
   let selectedJob = "", lastActivity = "", employeeSignature = "", jobSignature = "", policyDirty = false, focusedScene = "overview";
@@ -85,18 +113,19 @@
       const floorName=String(floor?.name||floor?.id||"公司");
       for (const room of Array.isArray(floor?.rooms)?floor.rooms:[]) if (room&&typeof room.id==="string") rows.push({...room,floor:floorName});
     }
+    if (building?.rooftop?.id && !rows.some(room=>room.id===building.rooftop.id)) rows.push({...building.rooftop,floor:"屋顶 · 天台"});
     if (building?.outdoor&&typeof building.outdoor.id==="string") rows.push({...building.outdoor,floor:building.outdoor.name||"室外"});
     const source=rows.length?rows:fallbackScenes;
     return source.map(room=>{
-      const id=room.id, viewId=sceneViewIds[id]||id, name=String(room.name||id), floor=String(room.floor||"公司");
-      const detail=room.capacity?`可容纳 ${room.capacity} 人`:String(room.kind||"公司场景");
-      const floorShort=floor.match(/(?:^|\s)([123]F|室外)/i)?.[1]||floor.replace(/\s*[·・].*$/u,"");
+      const id=room.id, viewId=room.view_id||sceneViewIds[id]||id, name=String(room.name||id), floor=String(room.floor||"公司");
+      const detail=room.capacity?(id==="parking"?`${room.capacity} 个车位`:`可容纳 ${room.capacity} 人`):"公司场景";
+      const floorShort=floor.match(/(?:^|\s)([123]F|屋顶|室外)/i)?.[1]||floor.replace(/\s*[·・].*$/u,"");
       return {id,viewId,label:(floorShort?floorShort+" ":"")+name,short:name,detail,floor};
     });
   }
   function canonicalSceneId(id) {
     const scenes=sceneDirectory();
-    return scenes.find(scene=>scene.id===id)?.id || scenes.find(scene=>scene.viewId===id)?.id || sceneCanonicalIds[id] || id || "";
+    return scenes.find(scene=>scene.id===id)?.id || scenes.find(scene=>scene.viewId===id)?.id || sceneCanonicalIds[sceneViewIds[id]||id] || id || "";
   }
   function viewSceneId(id) { return sceneViewIds[id] || sceneDirectory().find(scene=>scene.id===id)?.viewId || id; }
   function sceneInfo(id) { return sceneDirectory().find(scene=>scene.id===id||scene.viewId===id) || {id,label:id||"公司",short:id||"公司",detail:"",floor:"",viewId:viewSceneId(id)}; }
@@ -216,7 +245,7 @@
     $("saveStatus").textContent = state.warning || "已同步 · " + time(state.updated_at);
   }
   function sceneFloorKey(scene) {
-    return /^(?:[123]F|室外)/.exec(scene?.floor||"")?.[0] || "";
+    return /^(?:[123]F|屋顶|室外)/.exec(scene?.floor||"")?.[0] || "";
   }
   let roomNavigationSignature="";
   function renderBuildingScenes() {
@@ -225,7 +254,14 @@
       const current=canonicalSceneId(chairmanData()?.scene||chairmanData()?.scene_id||state?.building?.current_scene||scenes[0]?.id);
       const requested=select.value;
       const selected=scenes.some(scene=>scene.id===requested)?requested:current;
-      const html = scenes.map(scene => '<option value="'+esc(scene.id)+'">'+esc(scene.label)+' · '+esc(scene.detail)+'</option>').join("");
+      const groups=new Map();
+      for(const scene of scenes){
+        if(!groups.has(scene.floor))groups.set(scene.floor,[]);
+        groups.get(scene.floor).push(scene);
+      }
+      const html=[...groups].map(([floor,rooms])=>'<optgroup label="'+esc(floor)+'">'+rooms.map(scene=>
+        '<option value="'+esc(scene.id)+'">'+esc(scene.short)+' · '+esc(scene.detail)+'</option>'
+      ).join("")+'</optgroup>').join("");
       if (select.innerHTML !== html) select.innerHTML = html;
       select.value = selected;
     }
@@ -242,7 +278,7 @@
     // Keep buttons in place across state polling so keyboard focus is not lost.
     if(signature!==roomNavigationSignature){
       roomNavigationSignature=signature;
-      layer.innerHTML=shown.map(scene=>'<button type="button" class="scene-chip" data-building-scene="'+esc(scene.id)+'" title="'+esc(scene.label+(scene.detail?" · "+scene.detail:""))+'"><b>'+esc(scene.short)+'</b>'+ (scene.detail.startsWith("可容纳")?'<small>'+esc(scene.detail)+'</small>':"") +'</button>').join("");
+      layer.innerHTML=shown.map(scene=>'<button type="button" class="scene-chip" data-building-scene="'+esc(scene.id)+'" title="'+esc(scene.label+(scene.detail?" · "+scene.detail:""))+'"><b>'+esc(scene.short)+'</b>'+ ((scene.detail.startsWith("可容纳")||scene.id==="parking")?'<small>'+esc(scene.detail)+'</small>':"") +'</button>').join("");
     }
     layer.querySelectorAll("[data-building-scene]").forEach(button=>{
       const active=button.dataset.buildingScene===canonicalFocus;
@@ -337,6 +373,7 @@
     const scene = sceneInfo(sceneId);
     if(sceneId==="overview"){focusedScene="overview";renderer3d?.focusZone("overview");$("followEmployee").value="";$("followSceneLabel").textContent="全景视角";renderBuildingScenes();return;}
     focusedScene=scene.id;
+    if(TEAM_ROOMS.includes(scene.id)) { flatOffice=scene.id; renderFlatOffice(); renderDesks(); renderPeople(); }
     $("followEmployee").value = "";
     if (renderer3d?.focusZone) renderer3d.focusZone(scene.viewId);
     $("followSceneLabel").textContent = scene.label + "视角";
@@ -634,7 +671,7 @@
       if(!floor) return;
       const rooms=sceneDirectory().filter(room=>sceneFloorKey(room)===floor);
       const current=rooms.find(room=>room.id===canonicalSceneId(focusedScene));
-      if(rooms.length) focusBuildingScene((current||rooms[0]).id);
+      if(rooms.length) focusBuildingScene((current||rooms.find(room=>room.id===({"1F":"reception","2F":"public-office","3F":"chairman-office","屋顶":"roof-garden","室外":"parking"})[floor])||rooms[0]).id);
     });
     $("buildingScenes")?.addEventListener("click", event => { const button = event.target.closest("[data-building-scene]"); if (button) focusBuildingScene(button.dataset.buildingScene); });
     $("stopPatrol").onclick = async () => {
@@ -645,9 +682,7 @@
     $("decorateButton").onclick = () => {
       if(chairmanDriving) setChairmanDriving(false,false);
       if(!editing && renderer3d) {
-        const floor=sceneFloorKey(sceneInfo(focusedScene));
-        const target=TEAM_ROOMS.includes(focusedScene)?focusedScene
-          :TEAM_ROOMS.find(id=>sceneFloorKey(sceneInfo(id))===floor)||TEAM_ROOMS[0];
+        const target=TEAM_ROOMS.includes(focusedScene)?focusedScene:flatOffice;
         focusBuildingScene(target);
       }
       editing=!editing;
@@ -658,7 +693,7 @@
       renderer3d?.setEditing(editing);
     };
     $("undoScene").onclick = ()=>act("undo"); $("redoScene").onclick = ()=>act("redo");
-    $("exportLayout").onclick = ()=>download("company-layout.json",{layout_version:state.layout_version||2,theme_id:state.theme_id,layout:state.layout,decorations:state.decorations});
+    $("exportLayout").onclick = ()=>download("company-layout.json",{layout_version:state.layout_version||3,theme_id:state.theme_id,layout:state.layout,decorations:state.decorations});
     $("importLayout").onclick = ()=>$("layoutFile").click();
     $("layoutFile").onchange = async e => { const file=e.target.files[0]; try { if(!file) return; if(file.size>128000) throw new Error("布局文件过大"); const data=JSON.parse(await file.text()); if(data?.layout && data.layout_version===undefined)data.layout_version=1; if(await ask("应用文件中的主题、工位位置和装饰？可撤销。")) await act("scene",data); } catch(error) { toast(error.message,true); } finally { e.target.value=""; } };
     $("exportData").onclick = async ()=>{ try { download("company-archive.json",await bridge.apiGet("export")); } catch(error) { toast(error.message,true); } };
@@ -696,6 +731,7 @@
     $("chairmanFollow")?.addEventListener("click", () => {
       if (!chairmanData()) return toast("虚拟董事长尚未加载", true);
       followChairman();
+      if(renderer3d) $("officeScene").scrollIntoView({block:"nearest"});
     });
     $("chairmanSayForm")?.addEventListener("submit", async event => {
       event.preventDefault(); const text = $("chairmanSay").value.trim(); if (!text) return;

@@ -36,6 +36,7 @@ async function bridge() {
     await start.click();
     await page.waitForFunction(()=>document.getElementById("chairmanTourProgress").textContent.includes("9 站"));
     assert.ok(await stop.isEnabled());
+    assert.equal(await page.evaluate(()=>window.__office.chairmanTour.stops.at(-1)),"roof-garden");
     await page.keyboard.press("Escape");
     assert.match(await progress.textContent(),/停止/);
     assert.ok(await stop.isDisabled());

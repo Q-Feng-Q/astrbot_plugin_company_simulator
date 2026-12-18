@@ -74,8 +74,9 @@ const { chromium } = require("playwright");
     await page.goto(url+"/?same-tab", {waitUntil:"commit"});
     await page.locator("canvas[data-rendered=true]").waitFor();
     assert.ok(distance(beforeReload,await position())<.01,"same-tab reload restores walking position");
-    const route=await page.evaluate(()=>{
-      const r=window.__office, start=r.positions.chairman, target=[-25,.02,0];
+    const route=await page.evaluate(async()=>{
+      const {scenePoint}=await import("/office-layout.js");
+      const r=window.__office, start=scenePoint("roof-garden"), target=scenePoint("outdoor-parking");
       const points=r.chairmanTravelPath(start,target);
       if(!points)return null;
       return {
