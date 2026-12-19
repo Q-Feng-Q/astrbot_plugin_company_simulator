@@ -1120,6 +1120,21 @@ import { ChairmanTour } from "./chairman-tour.js";
             for(let j=0;j<5;j++)this.box(g,x+(j-2)*.089,y+1.684,.233+(j%2)*.048,.093,1.93,.083,mix(textile,wall,j%2?.13:.03));
           }
         });
+        // A physical management board sits on the east wall. The live numbers
+        // are layered by the page UI when the chairman room is in close view.
+        const boardFrame=mix(bronze,[.24,.15,.09],.28),boardSurface=[.055,.13,.12];
+        this.material("wood",()=>{
+          this.box(g,35.72,y+1.92,4.18,.13,2.22,5.22,boardFrame);
+        });
+        this.material("screen",()=>{
+          this.box(g,35.64,y+1.92,4.18,.028,1.93,4.92,boardSurface);
+          for(const z of [1.74,4.18,6.62])this.box(g,35.61,y+1.92,z,.034,1.90,.026,mix(boardSurface,linen,.18));
+          for(const yy of [1.02,2.82])this.box(g,35.61,y+yy,4.18,.034,.026,4.92,mix(boardSurface,linen,.18));
+        });
+        this.material("metal",()=>{
+          this.box(g,35.55,y+3.08,4.18,.08,.07,.48,bronze);
+          this.box(g,35.55,y+.76,4.18,.08,.07,.48,bronze);
+        });
       }
       const mesh=this.upload(g,old?.mesh);
       this.firstPersonShells[floor]={key,mesh};return mesh;

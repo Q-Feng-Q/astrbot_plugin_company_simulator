@@ -308,7 +308,7 @@ import { createCustomTour } from "./custom-tour.js";
     $("addEmployee").disabled = state.employees.length >= Object.keys(state.layout || {}).length;
     $("usageLabel").textContent = "今日调用 " + state.usage_today.calls + " / " + state.policy.daily_limit;
     if (!renderer3d) { renderFlatOffice(); renderDesks(); renderPeople(); }
-    renderEmployees(); renderProviderOptions(); renderBotOptions(); renderBuildingScenes(); renderChairman(); renderFocusCard(); renderSceneNavigation(); renderInteractionStatus(); renderRecentActions(); renderActivities(); renderJobs(); fillPolicy(); tickClock();
+    renderEmployees(); renderProviderOptions(); renderBotOptions(); renderBuildingScenes(); renderChairman(); renderChairmanBoard(); renderFocusCard(); renderSceneNavigation(); renderInteractionStatus(); renderRecentActions(); renderActivities(); renderJobs(); fillPolicy(); tickClock();
     $("saveStatus").textContent = state.warning || "已同步 · " + time(state.updated_at);
   }
   function sceneFloorKey(scene) {
@@ -425,6 +425,28 @@ import { createCustomTour } from "./custom-tour.js";
       if (!chairman) status.textContent="待命";
       else { const place=sceneInfo(chairman.scene||chairman.scene_id).short,activity=labels[chairman.status]||chairman.status||"待命"; status.textContent=activity+(place?" · "+place:""); }
     }
+  }
+  function renderChairmanBoard() {
+    const board=$("chairmanBoard");
+    if(!board||!state)return;
+    const isChairmanRoom=!focusedFloor&&(focusedScene==="chairman-office"||focusedScene==="f3-chairman");
+    board.hidden=!isChairmanRoom;
+    if(!isChairmanRoom)return;
+    const employees=Array.isArray(state.employees)?state.employees:[];
+    const onDuty=employees.filter(person=>!['off','away'].includes(person.status));
+    const working=employees.filter(person=>['thinking','running','walking','meeting','patrol'].includes(person.status));
+    const jobs=typeof allJobs==="function"?allJobs():[];
+    const activeJobs=jobs.filter(job=>['queued','running','review','plan_review','blocked','interrupted'].includes(job.status));
+    const calls=state.usage_today?.calls??0;
+    const policyLimit=state.policy?.daily_limit;
+    const usage=policyLimit?String(calls)+" / "+String(policyLimit):String(calls);
+    const status=state.paused?"已暂停":state.office_open?"营业中":"休息中";
+    $("boardPeople").textContent=onDuty.length;
+    $("boardWorking").textContent=working.length;
+    $("boardJobs").textContent=activeJobs.length;
+    $("boardCalls").textContent=usage;
+    $("boardStatus").textContent=status;
+    $("chairmanBoardDate").textContent=new Date().toLocaleDateString("zh-CN",{timeZone:state.policy?.timezone||"Asia/Shanghai",month:"long",day:"numeric"})+" · "+time(new Date());
   }
   function currentFocus() {
     const id=$("followEmployee")?.value||"";
@@ -550,13 +572,13 @@ import { createCustomTour } from "./custom-tour.js";
     renderer3d?.stopChairmanTour();
     const scene = sceneInfo(sceneId);
     focusedFloor="";
-    if(sceneId==="overview"){focusedScene="overview";renderer3d?.focusZone("overview");$("followEmployee").value="";$("followSceneLabel").textContent="全景视角";renderBuildingScenes();renderFocusCard();renderSceneNavigation();return;}
+    if(sceneId==="overview"){focusedScene="overview";renderer3d?.focusZone("overview");$("followEmployee").value="";$("followSceneLabel").textContent="全景视角";renderBuildingScenes();renderChairmanBoard();renderFocusCard();renderSceneNavigation();return;}
     focusedScene=scene.id;
     if(TEAM_ROOMS.includes(scene.id)) { flatOffice=scene.id; renderFlatOffice(); renderDesks(); renderPeople(); }
     $("followEmployee").value = "";
     if (renderer3d?.focusZone) renderer3d.focusZone(scene.viewId);
     $("followSceneLabel").textContent = scene.label + "视角";
-    renderBuildingScenes(); renderFocusCard(); renderSceneNavigation();
+    renderBuildingScenes(); renderChairmanBoard(); renderFocusCard(); renderSceneNavigation();
   }
   function focusBuildingFloor(floor,recordHistory=true) {
     if(recordHistory) rememberView();
@@ -570,7 +592,7 @@ import { createCustomTour } from "./custom-tour.js";
     const focused=renderer3d?.focusFloor?.(floor);
     if(renderer3d&&!focused) return toast("这个楼层暂时没有可用的完整视图",true);
     $("followSceneLabel").textContent=(["1F","2F","3F"].includes(floor)?floor+" 完整楼层透视":floor+" 完整视图");
-    renderBuildingScenes(); renderFocusCard(); renderSceneNavigation();
+    renderBuildingScenes(); renderChairmanBoard(); renderFocusCard(); renderSceneNavigation();
   }
   function renderFlatOffice() {
     const select=$("flatTeamOffice");
@@ -699,6 +721,7 @@ import { createCustomTour } from "./custom-tour.js";
       renderer3d?.stopChairmanTour();
     }
     activeTab = name;
+    document.body.classList.toggle("overview-fullscreen", name === "overview");
     for (const button of document.querySelectorAll("[data-tab]")) {
       const selected = button.dataset.tab === name;
       button.classList.toggle("active", selected); button.setAttribute("aria-selected", String(selected)); button.tabIndex = selected ? 0 : -1;
@@ -1223,7 +1246,7 @@ import { createCustomTour } from "./custom-tour.js";
             },
             onFollowScene:(scene,id)=>{
               const person=state.employees.find(item=>item.id===id),chairman=chairmanData(),actorScene=id==="chairman"?canonicalSceneId(chairman?.scene||chairman?.scene_id):"",actorView=sceneViewIds[actorScene],info=sceneInfo(id==="chairman"&&actorView===viewSceneId(scene)?actorScene:viewSceneId(scene)),name=info.label||"办公室";
-              focusedFloor=""; focusedScene=info.id;renderBuildingScenes(); renderSceneNavigation();
+              focusedFloor=""; focusedScene=info.id;renderBuildingScenes(); renderChairmanBoard(); renderSceneNavigation();
               $("followSceneLabel").textContent="跟随 "+(id==="chairman"?(chairmanData()?.name||"虚拟董事长"):(person?.name||"员工"))+" · "+name;
               renderFocusCard();
             }

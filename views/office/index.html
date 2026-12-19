@@ -103,6 +103,17 @@
             <div id="employeeLayer" class="employee-layer"></div>
             <div class="scene-overlay"></div>
             <div class="scene-time"><span class="scene-time-sun">☼</span><span id="sceneClock">上午好</span><b id="sceneOpenLabel">营业中</b></div>
+            <section class="chairman-board" id="chairmanBoard" aria-label="董事长办公室统计看板" hidden>
+              <div class="chairman-board-head"><span>公司经营统计</span><b>LIVE</b></div>
+              <div class="chairman-board-date" id="chairmanBoardDate">实时数据</div>
+              <div class="chairman-board-grid">
+                <div><small>在岗同事</small><strong id="boardPeople">0</strong></div>
+                <div><small>工作中</small><strong id="boardWorking">0</strong></div>
+                <div><small>进行中任务</small><strong id="boardJobs">0</strong></div>
+                <div><small>今日调用</small><strong id="boardCalls">0</strong></div>
+              </div>
+              <div class="chairman-board-foot"><span>公司状态</span><b id="boardStatus">营业中</b></div>
+            </section>
             <div class="chairman-speech" id="chairmanSpeech" role="status" aria-live="polite" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
