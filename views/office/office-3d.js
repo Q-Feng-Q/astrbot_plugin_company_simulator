@@ -1,5 +1,5 @@
 /* Local WebGL miniature office. Geometry and themes do not require a CDN. */
-import { ATRIUM, FLOOR_Y, LIFT, ROOM_PLAN, STAIRS, buildCampusFloor, campusWalkable, floorIndex, sceneCenter, scenePoint, seatFacing, seatMap, seatScene, seatWorld } from "./office-layout.js";
+import { ATRIUM, BUILDING_BOUNDS, FLOOR_Y, LIFT, PARKING_BOUNDS, ROOM_PLAN, ROOF_BOUNDS, STAIRS, buildCampusFloor, campusWalkable, floorIndex, sceneCenter, scenePoint, seatFacing, seatMap, seatScene, seatWorld } from "./office-layout.js";
 import * as campus from "./office-layout.js";
 import * as details from "./cplus-details.js";
 import { ChairmanTour } from "./chairman-tour.js";
@@ -84,8 +84,16 @@ import { ChairmanTour } from "./chairman-tour.js";
   };
   const scenePoints=Object.fromEntries(Object.keys(ROOM_PLAN).map(id=>[id,scenePoint(id)]));
   const sceneTargets=Object.fromEntries(Object.keys(ROOM_PLAN).map(id=>[id,sceneCenter(id)]));
+  const floorTargets={
+    "floor-1F":{floor:0,bounds:BUILDING_BOUNDS,target:[26,FLOOR_Y[0]+.82,20],label:"1F 完整楼层"},
+    "floor-2F":{floor:1,bounds:BUILDING_BOUNDS,target:[26,FLOOR_Y[1]+.82,20],label:"2F 完整楼层"},
+    "floor-3F":{floor:2,bounds:BUILDING_BOUNDS,target:[26,FLOOR_Y[2]+.82,20],label:"3F 完整楼层"},
+    "floor-roof":{floor:3,bounds:ROOF_BOUNDS,target:[26,FLOOR_Y[3]+.62,16],label:"屋顶完整视图"},
+    "floor-outdoor":{floor:0,bounds:PARKING_BOUNDS,target:[-7,FLOOR_Y[0]+.55,33.5],label:"室外停车区"},
+  };
   Object.assign(sceneTargets,{overview:[20,5.7,22],open:sceneTargets["f2-open"],meeting:sceneTargets["f1-meeting"],
     lounge:sceneTargets["f1-lounge"],parking:sceneTargets["outdoor-parking"]});
+  for(const [id,view] of Object.entries(floorTargets))sceneTargets[id]=view.target;
   function inverse(m) {
     const rows = Array.from({length:4}, (_,r) => Array.from({length:8}, (_,c) => c<4?m[c*4+r]:Number(c-4===r)));
     for(let i=0;i<4;i++){
@@ -412,6 +420,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     activeFloor() {
       const follow=this.followId&&this.positions[this.followId];
       if(this.followId==="chairman"&&follow){const flight=this.stairFloor(follow);if(flight!==null)return flight;}
+      if(floorTargets[this.focusScene])return floorTargets[this.focusScene].floor;
       return follow?floorIndex(follow[1]):this.focusScene==="overview"?0:floorIndex((sceneTargets[this.focusScene]||sceneTargets.overview)[1]);
     }
     shadow(a,x,z,rx,rz,base=0,opacity=.24) {
@@ -1129,7 +1138,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       let focus=sceneTargets[this.focusScene]||sceneTargets.overview;
       if(this.followId){const pos=this.positions[this.followId];if(pos){focus=[pos[0],(pos[1]||0)+.68,pos[2]];const scene=this.sceneForPosition(pos);if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,this.followId);}}}
       const ease=this.motion?1-Math.exp(-Math.max(.016,(performance.now()-(this.lastCameraAt||performance.now()))/1000)*5):1;this.lastCameraAt=performance.now();this.target=this.target.map((v,i)=>v+(focus[i]-v)*ease);
-      const room=ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene],tanHalfFov=Math.tan(21*Math.PI/180);
+      const room=ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene],floorView=floorTargets[this.focusScene],tanHalfFov=Math.tan(21*Math.PI/180);
       let viewScale=Math.max(84,96/Math.max(.65,aspect));
       if(this.followId)viewScale=Math.max(7,9/Math.max(.7,aspect));
       else if(room){
@@ -1138,6 +1147,12 @@ import { ChairmanTour } from "./chairman-tour.js";
         const horizontal=(w*cs+d*sn)/(2*tanHalfFov*aspect);
         const vertical=((w*sn+d*cs)*Math.sin(this.phi)+2.8)/(2*tanHalfFov);
         viewScale=Math.max(13,horizontal*1.24,vertical*1.24);
+      }else if(floorView){
+        const [x0,x1,z0,z1]=floorView.bounds,w=x1-x0,d=z1-z0;
+        const cs=Math.abs(Math.cos(this.theta)),sn=Math.abs(Math.sin(this.theta));
+        const horizontal=(w*cs+d*sn)/(2*tanHalfFov*aspect);
+        const vertical=((w*sn+d*cs)*Math.sin(this.phi)+3.2)/(2*tanHalfFov);
+        viewScale=Math.max(22,horizontal*1.15,vertical*1.15);
       }
       this.radius=viewScale*this.zoom;
       const r=this.radius,eye=[this.target[0]+r*Math.sin(this.theta)*Math.cos(this.phi),this.target[1]+r*Math.sin(this.phi),this.target[2]+r*Math.cos(this.theta)*Math.cos(this.phi)];
@@ -1421,7 +1436,8 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     setView(view){if(this.firstPerson&&(view==="in"||view==="out")){this.firstPersonFov=clamp(this.firstPersonFov+(view==="in"?-5:5),54,82);this.request();return;}if(this.firstPerson)this.setFirstPerson(false);if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
     setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
-    focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:.9;this.request();}
+    focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:(floorTargets[scene] ? .96 : .9);this.request();}
+    focusFloor(floor){const scene={"1F":"floor-1F","2F":"floor-2F","3F":"floor-3F","屋顶":"floor-roof","室外":"floor-outdoor"}[floor]||floor;if(!(scene in floorTargets))return false;this.focusZone(scene);return true;}
     reset(){if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
     dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.atlasTexture)this.gl.deleteTexture(this.atlasTexture);if(this.program)this.gl.deleteProgram(this.program);}}
   }
