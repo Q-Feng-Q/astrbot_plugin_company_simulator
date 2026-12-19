@@ -81,6 +81,14 @@
               </div>
               <div class="building-scenes" id="buildingScenes" role="group" aria-label="本层房间" hidden></div>
             </div>
+            <div class="scene-navigation" aria-label="场景路径与操作">
+              <nav class="scene-breadcrumb" id="sceneBreadcrumb" aria-label="当前场景路径"></nav>
+              <div class="scene-navigation-actions" role="group" aria-label="场景操作">
+                <button type="button" class="btn-soft" id="sceneBack" title="返回上一个场景视角" disabled>‹ 返回</button>
+                <button type="button" class="btn-soft" id="sceneOverview" title="回到公司全景">公司全景</button>
+                <button type="button" class="btn-soft" id="sceneFit" title="自动适配当前场景">适配镜头</button>
+              </div>
+            </div>
           </div>
           <div class="view-controls-top" id="flatTeamOfficeControl"><label>查看 2F 团队办公室 <select id="flatTeamOffice"></select></label></div>
           <div id="officeScene" class="office-scene" data-style="cozy">

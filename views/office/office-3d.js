@@ -1434,6 +1434,14 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.request();
       });
     }
+    fitView(){
+      if(this.firstPerson){this.firstPersonFov=66;this.firstPersonPitch=0;this.request();return;}
+      if(this.followId)this.zoom=.82;
+      else if(floorTargets[this.focusScene])this.zoom=.96;
+      else if(ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene])this.zoom=.9;
+      else this.zoom=1;
+      this.request();
+    }
     setView(view){if(this.firstPerson&&(view==="in"||view==="out")){this.firstPersonFov=clamp(this.firstPersonFov+(view==="in"?-5:5),54,82);this.request();return;}if(this.firstPerson)this.setFirstPerson(false);if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
     setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
     focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:(floorTargets[scene] ? .96 : .9);this.request();}

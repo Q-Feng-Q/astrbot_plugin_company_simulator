@@ -364,10 +364,25 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 .view-controls .scene-chip b{font-size:11px}
 .view-controls .scene-chip small{font-size:10px}
 .view-controls button:focus-visible,.view-controls select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.scene-navigation{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--line),transparent 20%);border-radius:11px;background:color-mix(in srgb,var(--surface),var(--floor) 12%);box-shadow:inset 0 1px #fff9}
+.scene-breadcrumb{display:flex;align-items:center;gap:4px;min-width:0;overflow:auto;white-space:nowrap;scrollbar-width:thin}
+.scene-breadcrumb button{border:0;background:transparent;color:var(--muted);padding:4px 5px;border-radius:6px;font-size:10px;cursor:pointer}
+.scene-breadcrumb button:hover{background:var(--accent-soft);color:var(--ink)}
+.scene-breadcrumb button[aria-current="page"]{color:var(--ink);font-weight:800;cursor:default}
+.scene-breadcrumb button[aria-current="page"]:hover{background:transparent}
+.scene-breadcrumb .crumb-separator{color:var(--line);font-size:12px}
+.scene-view-level{margin-left:auto;flex:none;padding:4px 7px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:9px;font-weight:800;letter-spacing:.04em}
+.scene-navigation-actions{display:flex;align-items:center;gap:5px;flex:none}
+.scene-navigation-actions .btn-soft{min-height:30px;padding:5px 8px;font-size:9px;white-space:nowrap}
+.scene-navigation-actions button:disabled{opacity:.45;cursor:not-allowed}
 @media(max-width:730px){
   .view-controls-top .director-status{width:100%;margin-left:0}
   .view-controls-top select,.view-controls-top .btn-primary,.view-controls .btn-soft,.view-controls .scene-chip{min-height:44px}
   .view-controls .scene-chip small{white-space:normal}
+  .scene-navigation{align-items:stretch;flex-direction:column;gap:6px}
+  .scene-view-level{margin-left:4px;align-self:center}
+  .scene-navigation-actions{justify-content:stretch}
+  .scene-navigation-actions .btn-soft{flex:1;min-height:38px}
 }
 .office-scene.has-webgl .camera-tools button[data-camera="default"],.office-scene.has-webgl .camera-tools button[data-camera="top"]{width:auto;min-width:38px;padding-inline:5px;font-size:11px;font-weight:700}
 .office-scene.has-webgl .camera-tools button:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
