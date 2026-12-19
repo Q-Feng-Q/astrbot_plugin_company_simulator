@@ -159,12 +159,39 @@ class CoreTests(unittest.TestCase):
         person['provider_id'] = 'model-a'
         self.company.employee({**person, 'seat_id':'desk-1'})
         self.assertEqual(self.company.person('employee-1')['bot_id'], 'platform-a')
+        self.assertEqual(self.company.person('employee-1')['agent_mode'], 'bot')
         raw = copy.deepcopy(self.company.state)
         for employee in raw['employees']:
+            employee.pop('agent_mode', None)
+        self.path.write_text(json.dumps(raw), encoding='utf-8')
+        recovered = Company(self.path, self.company.theme_dir)
+        self.assertEqual(recovered.person('employee-1')['agent_mode'], 'bot')
+        self.assertTrue(all(employee['agent_mode'] == ('bot' if employee['id'] == 'employee-1' else 'model') for employee in recovered.state['employees']))
+        raw = copy.deepcopy(recovered.state)
+        for employee in raw['employees']:
             employee.pop('bot_id', None)
+            employee.pop('agent_mode', None)
         self.path.write_text(json.dumps(raw), encoding='utf-8')
         recovered = Company(self.path, self.company.theme_dir)
         self.assertTrue(all(employee['bot_id'] == '' for employee in recovered.state['employees']))
+        self.assertTrue(all(employee['agent_mode'] == 'model' for employee in recovered.state['employees']))
+
+    def test_employee_model_mode_does_not_require_robot_identity(self):
+        person = copy.deepcopy(self.company.state['employees'][0])
+        person.update(provider_id='model-a', bot_id='', agent_mode='model')
+        self.company.employee(person)
+        saved = self.company.person('employee-1')
+        self.assertEqual(saved['provider_id'], 'model-a')
+        self.assertEqual(saved['bot_id'], '')
+        self.assertEqual(saved['agent_mode'], 'model')
+
+    def test_bulk_provider_assignment_preserves_employee_identity(self):
+        identities = {person['id']: person['bot_id'] for person in self.company.state['employees']}
+        self.apply('bulk_employee_provider', {'provider_id': 'shared-model'})
+        self.assertTrue(all(person['provider_id'] == 'shared-model' for person in self.company.state['employees']))
+        self.assertEqual(identities, {person['id']: person['bot_id'] for person in self.company.state['employees']})
+        self.apply('bulk_employee_provider', {'provider_id': ''})
+        self.assertTrue(all(person['provider_id'] == '' for person in self.company.state['employees']))
 
     def test_budget_reservation_and_restart(self):
         self.apply('settings',{'policy':{'daily_limit':1}})
@@ -393,6 +420,14 @@ class WorkerTests(unittest.IsolatedAsyncioTestCase):
         self.c.state['employees'][0]['provider_id']=''
         job=self.task(); await self.plugin.execute(job['id'])
         self.assertEqual(job['status'],'blocked'); self.assertEqual(self.c.usage_today()['calls'],0)
+
+    async def test_provider_only_employee_runs_without_robot_id(self):
+        person = self.c.state['employees'][0]
+        person.update(provider_id='test', bot_id='', agent_mode='model')
+        job = self.task()
+        await self.plugin.execute(job['id'])
+        self.assertEqual(job['status'], 'review')
+        self.assertEqual(len(self.provider.calls), 1)
 
     async def test_platform_bot_options_use_instance_ids(self):
         class Instance:

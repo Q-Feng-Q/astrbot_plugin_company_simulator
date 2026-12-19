@@ -197,6 +197,7 @@ class CompanySimulatorPlugin(Star):
                 if self.company.gate(job):
                     return
                 person, duty, prompt, role = self.prompt(job)
+                # Employees are model roles; bot_id is an optional identity marker and never a model dependency.
                 provider = self.context.get_provider_by_id(person["provider_id"]) if person["provider_id"] else None
                 if provider is None or not callable(getattr(provider, "text_chat", None)):
                     job.update(status="blocked", reason=f"请给 {person['name']} 绑定可用的文本 Provider，然后点击重试")

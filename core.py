@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.8"
+VERSION = "0.8.13"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -25,6 +25,7 @@ LIVE = {"queued", "running", "blocked", "interrupted"}
 MAX_STEP_ATTEMPTS = 20
 STEP_ATTEMPT_LIMIT = f"此任务已达到 {MAX_STEP_ATTEMPTS} 次步骤尝试上限"
 EMPLOYEE_QUOTA_LIMIT = "该员工每日调用额度已用尽"
+EMPLOYEE_MODES = {"model", "bot"}
 EVENTS = [
     ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
     ("away", "暂时离开工位，稍后回来"), ("break", "到窗边伸了个懒腰"),
@@ -109,6 +110,13 @@ def uid():
 
 def text(value, limit=200, default=""):
     return value.strip()[:limit] if isinstance(value, str) and value.strip() else default
+
+
+def employee_mode(value, bot_id=""):
+    """Return a supported employee execution mode, inferring old records from bot_id."""
+    if isinstance(value, str) and value in EMPLOYEE_MODES:
+        return value
+    return "bot" if text(bot_id) else "model"
 
 
 def integer(value, low, high):
@@ -219,6 +227,7 @@ def default_state():
             "scene_undo": [], "scene_redo": [], "requests": [], "patrols": {},
             "employees": [{"id": f"employee-{i+1}", "name": n, "title": t,
                            "seat_id": SEATS[i * 7], "color": c, "provider_id": "", "bot_id": "",
+                           "agent_mode": "model",
                            "personality": "友善、简洁，认真说明依据", "department": "创意工作室"}
                           for i, (n, t, c) in enumerate(people)],
             "policy": {"timezone": "Asia/Shanghai", "start": "09:00", "end": "18:00",
@@ -323,6 +332,7 @@ class Company:
                     for employee in self.state.get("employees", []):
                         if isinstance(employee, dict):
                             employee.setdefault("bot_id", "")
+                            employee["agent_mode"] = employee_mode(employee.get("agent_mode"), employee.get("bot_id"))
                 for job in self.jobs():
                     if job["status"] == "running":
                         job.update(status="interrupted", reason="插件重启中断，请手动重试；已完成步骤保留")
@@ -443,13 +453,25 @@ class Company:
         color = raw.get("color", "#ee9d68")
         if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
             raise ValueError("角色颜色需要六位十六进制颜色")
+        mode = employee_mode(raw.get("agent_mode"), raw.get("bot_id"))
         person = {"id": person_id, "name": text(raw.get("name"), 24, "新同事"),
                   "title": text(raw.get("title"), 24, "员工"), "seat_id": seat, "color": color,
                   "provider_id": text(raw.get("provider_id"), 160), "bot_id": text(raw.get("bot_id"), 160),
+                  "agent_mode": mode,
                   "personality": text(raw.get("personality"), 600),
                   "department": text(raw.get("department"), 40, "工作室")}
         self.state["employees"] = others + [person]
         return person
+
+    def bulk_employee_provider(self, raw):
+        if not isinstance(raw, dict):
+            raise ValueError("批量模型设置格式不正确")
+        if any(job["status"] == "running" for job in self.jobs()):
+            raise ValueError("有员工正在执行模型步骤，请完成后再批量修改 Provider")
+        provider_id = text(raw.get("provider_id"), 160)
+        for person in self.state["employees"]:
+            person["provider_id"] = provider_id
+        return len(self.state["employees"]), provider_id
 
     def person(self, person_id):
         person = next((p for p in self.state["employees"] if p["id"] == person_id), None)
@@ -598,6 +620,9 @@ class Company:
         elif action == "employee":
             person = self.employee(data)
             self.activity(f"BOSS 更新了 {person['name']} 的岗位与工位", "boss")
+        elif action == "bulk_employee_provider":
+            count, provider_id = self.bulk_employee_provider(data)
+            self.activity(f"BOSS 为 {count} 位员工批量设置了文本 Provider" if provider_id else f"BOSS 清除了 {count} 位员工的文本 Provider", "boss")
         elif action == "remove_employee":
             person = self.person(data.get("id"))
             if any(j["status"] in LIVE | {"failed", "review", "plan_review"} and (j.get("employee_id") == person["id"] or person["id"] in j.get("roles", {}).values()) for j in self.jobs()):

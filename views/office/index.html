@@ -59,6 +59,7 @@
             <button type="button" class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件"><span class="scene-action-glyph" aria-hidden="true">◌</span><span data-action-label>日常事件开</span></button>
             <button type="button" class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事"><span class="scene-action-glyph" aria-hidden="true">✧</span><span data-action-label>触发小事</span></button>
             <button type="button" class="btn-icon" id="resetCamera" hidden title="重置 3D 视角" aria-label="重置 3D 视角"><span class="scene-action-glyph" aria-hidden="true">⌖</span><span data-action-label>重置视角</span></button>
+            <button type="button" class="btn-icon" id="focusMode" title="切换专注视角" aria-label="切换专注视角" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">◉</span><span data-action-label>专注视角</span></button>
           </div>
         </div>
         <div class="scene-frame">
@@ -121,7 +122,7 @@
           <section class="control-deck" aria-label="快捷操作与当前对象">
             <div class="quick-action-head">
               <div><div class="section-kicker">COMMAND DECK</div><h3>快捷操作</h3></div>
-              <span class="shortcut-hint">按 <kbd>1</kbd>–<kbd>5</kbd> 切换页签 · <kbd>R</kbd> 重置 · <kbd>I</kbd> 互动 · <kbd>E</kbd> 小事件</span>
+              <span class="shortcut-hint">按 <kbd>1</kbd>–<kbd>5</kbd> 切换页签 · <kbd>R</kbd> 重置 · <kbd>H</kbd> 专注 · <kbd>I</kbd> 互动 · <kbd>E</kbd> 小事件</span>
             </div>
             <div class="quick-actions" role="group" aria-label="快捷操作">
               <button type="button" class="quick-action" id="quickInteract"><span>✦</span><b>安排互动</b><small>让同事动起来</small></button>
@@ -205,7 +206,13 @@
           <label>状态 <select id="employeeStatusFilter"><option value="">全部状态</option></select></label>
           <button type="button" class="btn-soft" id="employeeClearFilters">清除筛选</button>
         </div>
+        <div class="employee-bulk-bar" aria-label="批量模型设置">
+          <label>批量设置文本 Provider <select id="employeeBulkProvider"><option value="">不绑定模型</option></select></label>
+          <button type="button" class="btn-soft" id="employeeBulkApply">应用到全部员工</button>
+          <span class="hint">机器人身份和工位不会改变</span>
+        </div>
         <p id="employeeResultsCount" class="hint" role="status"></p>
+        <p id="employeeSetupSummary" class="hint employee-setup-summary" role="status"></p>
         <div id="employeeList" class="employee-list"></div>
       </article>
       </section>
@@ -279,10 +286,11 @@
       <label>工位<select id="employeeSeat"></select></label>
       <label>代表色<input id="employeeColor" type="color" value="#ee9d68" /></label>
       <label>部门<input id="employeeDepartment" maxlength="40" value="创意工作室" /></label>
-      <label>AstrBot 机器人 ID<select id="employeeBot"><option value="">未绑定机器人</option></select></label>
+      <label>员工运行方式<select id="employeeMode"><option value="model">仅使用大模型（推荐）</option><option value="bot">大模型 + 机器人身份标记</option></select></label>
+      <label id="employeeBotField">机器人身份标记（可选）<select id="employeeBot"><option value="">未绑定机器人</option></select></label>
       <label>文本 Provider<select id="employeeProvider"><option value="">未绑定模型</option></select></label>
       <label>表达习惯与职责补充<textarea id="employeePersonality" maxlength="600" rows="3"></textarea></label>
-      <p class="hint">机器人 ID 从 AstrBot 已加载的平台实例中选择；文本 Provider 用于模型任务。两者可分别设置，留空时仍可布置角色。</p>
+      <p class="hint" id="employeeModeHint">该员工只通过文本 Provider 执行模型任务，不需要占用或绑定机器人账号。</p>
       <div class="dialog-actions"><button type="button" class="btn-danger" id="deleteEmployee">移除同事</button><div><button type="button" class="btn-soft close-dialog">取消</button><button type="submit" class="btn-primary">保存</button></div></div>
     </form>
   </dialog>
