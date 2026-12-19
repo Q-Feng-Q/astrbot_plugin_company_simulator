@@ -96,18 +96,39 @@ export function buildCampusFloor(r,a,f){
   const p=r.palette,y=FLOOR_Y[f];
   const blend=(a,b,t)=>a.map((v,i)=>v*(1-t)+b[i]*t);
   const stone=blend(p.surface,[.72,.75,.7],.48),dark=[.19,.23,.24],grass=[.39,.49,.3],white=[.93,.92,.86],brass=[.73,.55,.29],glass=[.51,.69,.73],wood=blend(p.desk,[.45,.28,.16],.4),leather=[.35,.22,.16];
-  const material=(c,fn,kind)=>r.material?r.material(kind||(c===wood?"wood":c===glass?"glass":c===stone?"stone":c===brass?"metal":c===leather?"fabric":c===grass?"foliage":"auto"),fn):fn();
+  const material=(c,fn,kind)=>r.material?r.material(kind||(c===wood?"wood":c===glass?"glass":c===stone?"stone":c===brass?"metal":c===leather?"leather":c===grass?"foliage":"auto"),fn):fn();
   const B=(x,h,z,w,ht,d,c,kind)=>material(c,()=>r.box(a,x,y+h,z,w,ht,d,c),kind);
-  const S=(x,h,z,w,ht,d,c)=>material(c,()=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5));
-  const C=(x,h,z,xx,hh,zz,rad,c)=>material(c,()=>r.cylinder(a,[x,y+h,z],[xx,y+hh,zz],rad,c,8));
+  const S=(x,h,z,w,ht,d,c,kind)=>material(c,()=>r.sphere(a,x,y+h,z,w,ht,d,c,8,5),kind);
+  const C=(x,h,z,xx,hh,zz,rad,c,kind)=>material(c,()=>r.cylinder(a,[x,y+h,z],[xx,y+hh,zz],rad,c,8),kind);
   const tile=([x0,x1,z0,z1],col=p.floor,h=.014,depth=.024,kind)=>B((x0+x1)/2,h,(z0+z1)/2,x1-x0,depth,z1-z0,col,kind);
   const bar=(x0,z0,x1,z1,h,w,col,base=0,kind)=>B((x0+x1)/2,base+h/2,(z0+z1)/2,Math.abs(x1-x0)||w,h,Math.abs(z1-z0)||w,col,kind);
-  const bench=(x,z,w,c)=>{B(x,.48,z,w,.15,.62,c);B(x,.81,z+.25,w,.58,.12,c);for(const s of [-1,1]) B(x+s*w*.4,.23,z,.095,.47,.49,dark);};
+  const bench=(x,z,w,c)=>{
+    const kind=c===leather?"leather":"wood";
+    B(x,.48,z,w,.15,.62,c,kind);B(x,.81,z+.25,w,.58,.12,blend(c,dark,.045),kind);
+    for(const s of [-1,1]) B(x+s*w*.4,.23,z,.095,.47,.49,dark,"metal");
+  };
   const plant=(x,z,k=1)=>{C(x,.03,z,x,.42*k,z,.38*k,stone);C(x,.33*k,z,x,.95*k,z,.06*k,wood);
-    for(let i=0;i<6;i++){const q=i*2.4;S(x+Math.cos(q)*.35*k,(.7+i*.09)*k,z+Math.sin(q)*.3*k,.34*k,.23*k,.31*k,blend(grass,p.plant,i/8));}};
-  const chair=(x,z,s,c=p.plant)=>{B(x,.45,z,.47,.12,.45,c);B(x,.78,z+s*.2,.48,.63,.1,c);for(const dx of [-.17,.17])for(const dz of [-.15,.15])B(x+dx,.23,z+dz,.056,.44,.056,dark);};
-  const table=(x,z,w,d,c=wood)=>{B(x,.84,z,w,.13,d,c);for(const dx of [-w*.39,w*.39])for(const dz of [-d*.32,d*.32])B(x+dx,.41,z+dz,.085,.8,.085,dark);};
-  const cabinets=(x,z,w,c=wood)=>{B(x,.47,z,w,.9,.83,c);B(x,.96,z,w+.05,.08,.9,stone);for(let i=0,n=Math.ceil(w/.78);i<n;i++){let dx=(i+.5)*w/n-w*.5;B(x+dx,.48,z+.43,w/n-.045,.71,.025,c);B(x+dx+.12,.62,z+.47,.2,.033,.045,brass);}};
+    for(let i=0;i<6;i++){const q=i*2.4;S(x+Math.cos(q)*.35*k,(.7+i*.09)*k,z+Math.sin(q)*.3*k,.34*k,.23*k,.31*k,blend(grass,p.plant,i/8),"foliage");}};
+  const chair=(x,z,s,c=p.plant)=>{
+    const kind=c===wood?"wood":c===leather||c===dark?"leather":"fabric";
+    B(x,.45,z,.47,.12,.45,c,kind);B(x,.78,z+s*.2,.48,.63,.1,blend(c,white,.045),kind);
+    for(const dx of [-.17,.17])for(const dz of [-.15,.15])B(x+dx,.23,z+dz,.056,.44,.056,dark,"metal");
+  };
+  const table=(x,z,w,d,c=wood)=>{
+    const kind=c===stone?"stone":"wood";
+    // Thin inset top catches a softer edge highlight while preserving the original envelope.
+    B(x,.828,z,w,.106,d,blend(c,dark,.12),kind);
+    B(x,.8905,z,w-.025,.029,d-.025,c,kind);
+    for(const dx of [-w*.39,w*.39])for(const dz of [-d*.32,d*.32])B(x+dx,.41,z+dz,.085,.8,.085,dark,"metal");
+  };
+  const cabinets=(x,z,w,c=wood)=>{
+    B(x,.47,z,w,.9,.83,blend(c,dark,.075),"wood");B(x,.96,z,w+.05,.08,.9,stone);
+    for(let i=0,n=Math.ceil(w/.78);i<n;i++){
+      const dx=(i+.5)*w/n-w*.5;
+      B(x+dx,.48,z+.43,w/n-.045,.71,.025,blend(c,white,(i%3)*.016),"wood");
+      B(x+dx+.12,.62,z+.47,.2,.033,.045,brass);
+    }
+  };
   const meeting=(x,z,n,w,d)=>{table(x,z,w,d);for(const s of [-1,1])for(let i=0;i<n/2;i++){let xx=x+((i+.5)/(n/2)-.5)*(w-.35);chair(xx,z+s*(d*.5+.51),s);B(xx,.92,z+s*(d*.5-.24),.23,.021,.32,white);}};
   const deck=f===3?ROOF_BOUNDS:BUILDING_BOUNDS;
   const end=deck[3];
@@ -188,7 +209,7 @@ export function buildCampusFloor(r,a,f){
     B(22,1.09,37.1,6.02,.075,.095,stone);
     for(let i=0;i<28;i++){
       const x=19.15+i*.21;
-      B(x,.64,37.115,.104,.83,.055,blend(wood,leather,(i%4)*.065));
+      B(x,.64,37.115,.104,.83,.055,blend(wood,leather,(i%4)*.065),"wood");
     }
     B(22,1.205,37.22,6.22,.019,1.01,white);
     B(22,1.295,37.49,.095,.22,.08,dark);
@@ -211,8 +232,8 @@ export function buildCampusFloor(r,a,f){
       }
     }
     B(45.1,1.87,39.72,3.5,1.54,.12,wood);
-    B(45.1,1.92,39.64,3.22,1.32,.043,dark);
-    B(45.1,1.92,39.612,3.09,1.18,.018,blend(glass,dark,.66));
+    B(45.1,1.92,39.64,3.22,1.32,.043,dark,"metal");
+    B(45.1,1.92,39.612,3.09,1.18,.018,blend(glass,dark,.66),"screen");
     B(45.1,1.31,39.587,.61,.04,.018,brass);
     for(let i=0;i<10;i++)B(42.5+i*.52,2.92,36.6,.04,.055,1.24,wood);
     B(42,2.84,36.6,5.82,.079,.079,white);
@@ -292,11 +313,11 @@ export function buildCampusFloor(r,a,f){
     B(28.28,1.3,3.055,.665,.302,.014,blend(glass,dark,.38),"glass");
     C(25.18,1.04,3.08,25.18,1.59,3.08,.026,brass);
     S(25.18,1.58,3.08,.18,.07,.18,white);
-    for(const x of [24.7,29.3])for(let i=0;i<6;i++)B(x+(i-2.5)*.155,.52,2.91,.083,.69,.04,blend(wood,stone,(i%3)*.07));
+    for(const x of [24.7,29.3])for(let i=0;i<6;i++)B(x+(i-2.5)*.155,.52,2.91,.083,.69,.04,blend(wood,stone,(i%3)*.07),"wood");
     B(27,.20,2.91,4.72,.048,.041,brass);
     for(const x of [25.2,27,28.8]){
       B(x,1.58,.16,1.06,2.63,.11,wood);
-      B(x,1.65,.232,.96,2.11,.025,blend(stone,white,.23));
+      B(x,1.65,.232,.96,2.11,.025,blend(stone,white,.23),"stone");
       for(const q of [-.45,.45])B(x+q,1.67,.255,.024,2.10,.03,brass);
     }
     for(const x of [25.9,28.1])chair(x,2.02,-1,leather);
@@ -304,19 +325,19 @@ export function buildCampusFloor(r,a,f){
     bench(9,4.66,7,leather);table(9,3.32,4.2,1.08,stone);cabinets(15,.88,8);
     for(let i=0;i<7;i++){
       const x=6+i;
-      S(x,.594,4.57,.457,.12,.27,blend(leather,wood,i%2?.27:.17));
-      S(x,.846,4.89,.46,.25,.13,blend(leather,wood,.17));
-      B(x,.55,4.29,.81,.032,.049,blend(leather,stone,.34));
+      S(x,.594,4.57,.457,.12,.27,blend(leather,wood,i%2?.27:.17),"leather");
+      S(x,.846,4.89,.46,.25,.13,blend(leather,wood,.17),"leather");
+      B(x,.55,4.29,.81,.032,.049,blend(leather,stone,.34),"leather");
     }
     for(const x of [5.64,12.36])S(x,.7,4.58,.164,.133,.325,leather);
-    B(9,.924,3.32,3.9,.024,.96,blend(stone,white,.42));
+    B(9,.924,3.32,3.9,.024,.96,blend(stone,white,.42),"stone");
     B(9,.945,3.32,3.82,.016,.021,brass);
     B(8.16,.963,3.32,.52,.036,.38,wood);
     B(8.16,1.015,3.32,.49,.072,.35,white);
     C(10.1,.943,3.31,10.1,1.26,3.31,.126,glass);
     for(let i=0;i<7;i++){
       const x=12.15+i*.93;
-      B(x,1.7,.19,.84,2.91,.067,blend(wood,dark,(i%3)*.1));
+      B(x,1.7,.19,.84,2.91,.067,blend(wood,dark,(i%3)*.1),"wood");
       B(x,1.71,.23,.034,2.85,.043,brass);
     }
     for(const x of [5,9,13]){C(x,2.76,3.7,x,3.6,3.7,.037,brass);S(x,2.65,3.7,.53,.18,.53,white);}

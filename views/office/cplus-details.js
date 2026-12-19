@@ -6,6 +6,7 @@ function painter(r,a,y) {
     mat:(kind,fn)=>r.material?r.material(kind,fn):fn(),
     lens(x,h,z,w,ht,d){
       const on=r.state?.lights_on!==false;
+      // Milky diffusers stay pale when lit rather than becoming yellow blocks.
       this.mat(on?"screen":"glass",()=>this.box(x,h,z,w,ht,d,on?amber:opal));
     },
     box:(x,h,z,w,ht,d,c)=>r.box(a,x,y+h,z,w,ht,d,c),
@@ -13,23 +14,29 @@ function painter(r,a,y) {
     post:(x,h,z,toX,toH,toZ,rad,color)=>r.cylinder(a,[x,y+h,z],[toX,y+toH,toZ],rad,color,8)
   };
 }
-const graphite=[.22,.26,.25], mortar=[.65,.64,.59], concrete=[.70,.69,.64], ivory=[.91,.89,.78];
-const bronze=[.55,.42,.27], amber=[1,.86,.62], opal=[.67,.69,.66], soil=[.29,.24,.18];
+const graphite=[.17,.20,.205], mortar=[.56,.57,.53], concrete=[.66,.66,.61], ivory=[.82,.81,.72];
+const bronze=[.47,.36,.235], amber=[.98,.93,.80], opal=[.72,.74,.71], soil=[.245,.205,.157];
 const glass=[.48,.61,.67], clerestory=[.66,.76,.79], plaster=[.79,.77,.71];
-const leaves=[[.24,.36,.22],[.32,.47,.27],[.37,.51,.32],[.43,.56,.37]];
+const leaves=[[.19,.29,.17],[.26,.37,.205],[.33,.435,.255],[.385,.48,.30]];
+const blend=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
 
 function paving(o,x0,x1,z0,z1,step=2.2,color=mortar,y=.049){
-  o.mat("stone",()=>{
-    for(let x=x0+step;x<x1-.1;x+=step)o.box(x,y,(z0+z1)/2,.018,.008,z1-z0,color);
-    for(let z=z0+step;z<z1-.1;z+=step)o.box((x0+x1)/2,y,z,x1-x0,.008,.018,color);
+  o.mat("concrete",()=>{
+    // Narrow, matte grout reads as a recessed joint against the paving atlas.
+    const grout=blend(color,[.29,.32,.30],.26);
+    for(let x=x0+step;x<x1-.1;x+=step)o.box(x,y,(z0+z1)/2,.012,.006,z1-z0,grout);
+    for(let z=z0+step;z<z1-.1;z+=step)o.box((x0+x1)/2,y,z,x1-x0,.006,.012,grout);
   });
 }
 function foliage(o,x,z,scale){
-  o.mat("wood",()=>{o.post(x,0,z,x,.95*scale,z,.071*scale,[.30,.24,.17]);
-    for(let i=0;i<3;i++){const w=i*2.09;o.post(x,.61*scale,z,x+Math.cos(w)*scale*.27,scale*1.19,z+Math.sin(w)*scale*.27,.029*scale,[.30,.24,.17]);}
+  const seed=Math.abs(Math.sin(x*3.71+z*5.13)),bark=blend([.25,.205,.153],[.35,.30,.23],seed);
+  o.mat("wood",()=>{o.post(x,0,z,x,.95*scale,z,.071*scale,bark);
+    for(let i=0;i<3;i++){const w=i*2.09+seed;o.post(x,.61*scale,z,x+Math.cos(w)*scale*.27,scale*1.19,z+Math.sin(w)*scale*.27,.029*scale,blend(bark,soil,i*.065));}
   });
-  o.mat("foliage",()=>{for(let i=0;i<8;i++){const w=i*2.399,spread=i>5?.24:.38;
-    o.sphere(x+Math.cos(w)*scale*spread,scale*(1.17+i*.061),z+Math.sin(w)*scale*spread,scale*(.32+i%3*.048),scale*.29,scale*.31,leaves[(i+1)%leaves.length]);}});
+  o.mat("foliage",()=>{for(let i=0;i<8;i++){const w=i*2.399+seed,spread=i>5?.24:.38;
+    const tint=blend(leaves[i%leaves.length],leaves[0],i<3?.28:.06);
+    // Vary crown width and the sun-facing tips without adding leaf meshes.
+    o.sphere(x+Math.cos(w)*scale*spread,scale*(1.17+i*.061),z+Math.sin(w)*scale*spread,scale*(.30+i%3*.048),scale*(.27+seed*.035),scale*(.29+seed*.035),tint);}});
 }
 function bollard(o,x,z){
   o.mat("metal",()=>{o.post(x,.045,z,x,.35,z,.093,graphite);o.post(x,.40,z,x,.43,z,.093,graphite);});
@@ -75,8 +82,8 @@ export function buildDetails(r,a,f){
     // Parking numbers are deliberately omitted at miniature scale; lane dashes,
     // wheel stops and the zebra crossing by the canopy actually read from above.
     for(let z=26.7;z<41.65;z+=2.0){
-      o.box(-5.9,.112,z,.074,.013,.68,ivory);
-      if(Math.abs(z-30)>1.5)o.mat("concrete",()=>o.box(-12.02,.142,z,.19,.12,1.18,graphite));
+      o.mat("concrete",()=>o.box(-5.9,.112,z,.074,.013,.68,blend(ivory,mortar,(Math.floor(z)%3)*.035)));
+      if(Math.abs(z-30)>1.5)o.mat("concrete",()=>o.box(-12.02,.142,z,.19,.12,1.18,[.31,.33,.31]));
     }
     for(let x=-3.38;x<-.2;x+=.49)o.box(x,.144,30,.21,.017,1.68,ivory);
     for(const x of [20.03,24.23])bollard(o,x,41.5);
@@ -104,10 +111,10 @@ export function buildDetails(r,a,f){
     paving(o,35.3,40.5,8.35,28.35,1.76,[.58,.60,.56],.034);
     // A second timber layer reads as a real pergola rather than loose sticks.
     o.mat("wood",()=>{
-      const cedar=[.47,.36,.24],light=[.63,.48,.34];
+      const cedar=[.40,.305,.21],light=[.54,.415,.29];
       for(const x of [41.5,50.8])o.box(x,2.98,29.15,.19,.21,4.48,cedar);
       for(const z of [27.1,29.15,31.12])o.box(46.15,3.13,z,9.55,.132,.16,light);
-      for(let x=41.7;x<50.65;x+=.55)o.box(x,3.22,29.12,.12,.096,4.2,cedar);
+      for(let x=41.7;x<50.65;x+=.55)o.box(x,3.22,29.12,.12,.096,4.2,blend(cedar,light,.12+.16*Math.abs(Math.sin(x*4.3))));
     });
     o.mat("metal",()=>{for(const x of [41.5,50.8])for(const z of [27,31.3]){
       o.box(x,.084,z,.27,.105,.26,graphite);o.box(x,1.75,z,.16,.04,.16,bronze);
@@ -118,14 +125,15 @@ export function buildDetails(r,a,f){
 export function buildExteriorDetails(r,a){
   const o=painter(r,a,FLOOR_Y[0]);
   // Ground context is below the walk surface, so the block does not float in the background.
-  o.mat("concrete",()=>{o.box(18,-.27,22,70,.085,56,[.54,.59,.48]);
-    o.box(18,-.167,47.15,69,.06,5.65,[.39,.42,.41]);
-    o.box(18,-.134,43.94,69,.034,.96,[.72,.71,.66]);});
-  for(let x=-12;x<51;x+=4.4)o.box(x,-.125,47.1,2.06,.009,.045,ivory);
-  for(let x=20;x<=24;x+=.72)o.box(x,-.12,45.12,.38,.011,2.36,ivory);
+  o.mat("concrete",()=>{o.box(18,-.27,22,70,.085,56,[.455,.50,.395]);
+    o.box(18,-.167,47.15,69,.06,5.65,[.27,.295,.29]);
+    o.box(18,-.134,43.94,69,.034,.96,[.68,.67,.61]);
+    for(let x=-12;x<51;x+=4.4)o.box(x,-.125,47.1,2.06,.009,.045,blend(ivory,mortar,.12));
+    for(let x=20;x<=24;x+=.72)o.box(x,-.12,45.12,.38,.011,2.36,ivory);
+  });
   // Landscaping is outside both the parking lot and approved drivable/walkable floor rectangles.
   o.mat("concrete",()=>{o.box(-14.72,-.14,33.6,1.2,.23,16.3,concrete);o.box(9.3,-.14,43.18,24.6,.23,1.64,concrete);o.box(37.7,-.14,43.18,24.6,.23,1.64,concrete);});
-  o.mat("stone",()=>{o.box(-14.74,-.01,33.6,.70,.12,15.84,soil);o.box(9.3,-.01,43.28,24.15,.12,1.09,soil);o.box(37.7,-.01,43.28,24.15,.12,1.09,soil);});
+  o.mat("concrete",()=>{o.box(-14.74,-.01,33.6,.70,.12,15.84,soil);o.box(9.3,-.01,43.28,24.15,.12,1.09,soil);o.box(37.7,-.01,43.28,24.15,.12,1.09,soil);});
   for (const z of [26.4,31.4,37.5,40.7])foliage(o,-14.74,z,1.46);
   for (const x of [-.4,4.5,10.2,15.6,28.4,35.1,42.3,47.5])foliage(o,x,43.28,x%2>1?1.25:1.15);
   for (const x of [16.1,26.65,37.2,47.8])bollard(o,x,42.55);

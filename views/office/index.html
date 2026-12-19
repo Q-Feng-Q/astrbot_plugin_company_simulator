@@ -99,6 +99,28 @@
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
           <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工查看档案　·　</span>场景动画不会触发模型调用</span></div>
+          <section class="control-deck" aria-label="快捷操作与当前对象">
+            <div class="quick-action-head">
+              <div><div class="section-kicker">COMMAND DECK</div><h3>快捷操作</h3></div>
+              <span class="shortcut-hint">按 <kbd>1</kbd>–<kbd>5</kbd> 切换页签 · <kbd>R</kbd> 重置 · <kbd>I</kbd> 互动 · <kbd>E</kbd> 小事件</span>
+            </div>
+            <div class="quick-actions" role="group" aria-label="快捷操作">
+              <button type="button" class="quick-action" id="quickInteract"><span>✦</span><b>安排互动</b><small>让同事动起来</small></button>
+              <button type="button" class="quick-action" id="quickPatrol"><span>⌁</span><b>发起巡查</b><small>跟随当前对象</small></button>
+              <button type="button" class="quick-action" id="quickMeeting"><span>▦</span><b>邀请会议</b><small>马上进入议题</small></button>
+              <button type="button" class="quick-action" id="quickCoffee"><span>☕</span><b>送杯咖啡</b><small>触发一个小动作</small></button>
+              <button type="button" class="quick-action" id="quickEvent"><span>✧</span><b>触发小事</b><small>给办公室一点变化</small></button>
+              <button type="button" class="quick-action" id="quickSpeak"><span>♛</span><b>董事长发言</b><small>以 BOSS 身份说话</small></button>
+            </div>
+            <div class="focus-card" id="focusCard">
+              <div class="focus-avatar" id="focusAvatar">◎</div>
+              <div class="focus-copy"><div class="section-kicker">CURRENT FOCUS</div><h3 id="focusObjectName">全景视角</h3><p id="focusObjectMeta">自由浏览公司</p><p id="focusObjectTask">选择员工或虚拟董事长后，这里会显示他正在做什么。</p></div>
+              <div class="focus-status"><span id="focusObjectStatus">可浏览</span><small id="focusObjectScene">办公室全景</small></div>
+              <div class="focus-actions"><button type="button" class="btn-soft" id="focusLocate">定位</button><button type="button" class="btn-soft" id="focusInteract">互动</button><button type="button" class="btn-soft" id="focusPatrol">让他巡查</button><button type="button" class="btn-soft" id="focusSpeak">让董事长发言</button></div>
+            </div>
+            <div class="interaction-status" id="interactionStatus" hidden aria-live="polite"><div class="interaction-status-top"><b id="interactionStatusTitle">互动进行中</b><span id="interactionStatusTime"></span></div><div class="interaction-progress"><i id="interactionProgressBar"></i></div><small id="interactionStatusPeople"></small></div>
+            <div class="recent-actions"><div class="recent-actions-head"><b>最近操作</b><button type="button" class="text-button" id="clearRecentActions">清空</button></div><div id="recentActionList" class="recent-action-list"><span class="hint">还没有操作记录</span></div></div>
+          </section>
           <div id="chairmanDriveBar" class="chairman-drive-bar" hidden>
             <span><b>正在操控董事长 <span id="chairmanViewMode">第三人称</span></b><small>WASD / 方向键 · Enter 发言 · Esc 退出</small></span>
             <div class="chairman-dpad" role="group" aria-label="按住方向键移动董事长">
@@ -160,6 +182,7 @@
         <div class="employee-finder" role="search" aria-label="查找同事">
           <label>搜索同事 <input id="employeeQuery" type="search" maxlength="80" placeholder="姓名、职位或部门" /></label>
           <label>团队办公室 <select id="employeeRoomFilter"><option value="">所有办公室</option></select></label>
+          <label>部门 <select id="employeeDepartmentFilter"><option value="">所有部门</option></select></label>
           <label>状态 <select id="employeeStatusFilter"><option value="">全部状态</option></select></label>
           <button type="button" class="btn-soft" id="employeeClearFilters">清除筛选</button>
         </div>

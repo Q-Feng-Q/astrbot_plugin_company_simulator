@@ -16,7 +16,8 @@ import { ChairmanTour } from "./chairman-tour.js";
 
   const materialAtlasUrl=new URL("./materials/material-atlas.jpg",import.meta.url).href;
   const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9,
-    planks:10,pavers:11,carpet:12,plaster:13,wainscot:14,veneer:15,acoustic:16};
+    planks:10,pavers:11,carpet:12,plaster:13,wainscot:14,veneer:15,acoustic:16,
+    leather:17,skin:18,hair:19,sky:20};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
@@ -125,9 +126,9 @@ import { ChairmanTour } from "./chairman-tour.js";
         uniform vec3 uOffset;
         uniform float uYaw;
         varying vec4 vC;
-        varying vec3 vN,vWorld;
+        varying vec3 vN,vWorld,vLocal;
         vec3 rotateY(vec3 v){float c=cos(uYaw),s=sin(uYaw);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
-        void main(){vWorld=rotateY(aP)+uOffset;vN=rotateY(aN);vC=aC;gl_Position=uM*vec4(vWorld,1.0);}
+        void main(){vLocal=aP;vWorld=rotateY(aP)+uOffset;vN=rotateY(aN);vC=aC;gl_Position=uM*vec4(vWorld,1.0);}
       `;
       const fragment=`
         #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -136,7 +137,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         precision mediump float;
         #endif
         varying vec4 vC;
-        varying vec3 vN,vWorld;
+        varying vec3 vN,vWorld,vLocal;
         uniform vec3 uEye;
         uniform float uLight;
         uniform bool uAtriumMask,uRoofGlass;
@@ -157,6 +158,16 @@ import { ChairmanTour } from "./chairman-tour.js";
           bool within=vWorld.x>uAtrium.x&&vWorld.x<uAtrium.y&&vWorld.z>uAtrium.z&&vWorld.z<uAtrium.w;
           if(uAtriumMask&&!within)discard;
           float material=vC.a;
+          if(material>19.5){
+            vec3 ray=normalize(vLocal);
+            float daylight=smoothstep(.67,1.,uLight);
+            vec3 horizon=mix(vec3(.32,.35,.46),vec3(.94,.93,.87),daylight);
+            vec3 zenith=mix(vec3(.055,.095,.18),vec3(.39,.65,.86),daylight);
+            vec3 skyColor=mix(horizon,zenith,sqrt(max(0.,ray.y)));
+            float sunGlow=max(0.,dot(ray,normalize(vec3(-.52,.65,.55))));
+            skyColor+=vec3(.28,.21,.14)*pow(sunGlow,16.)*daylight;
+            gl_FragColor=vec4(skyColor,1.);return;
+          }
           if(material>7.5&&material<8.5){
             if(vC.r<0.008)discard;
             gl_FragColor=vec4(0.12,0.15,0.17,vC.r);return;
@@ -178,10 +189,15 @@ import { ChairmanTour } from "./chairman-tour.js";
           float close=1.0-smoothstep(11.0,31.0,distanceToEye);
           // Reuse the atlas sample for local finish variation, fading with the grain.
           float grain=0.0;
-          vec3 samplePoint=vWorld;
+          vec3 samplePoint=material>3.5&&material<4.5?vLocal:vWorld;
           // Sample wall finishes in world space, shared by cutaway and eye-level views.
           float textureGain=1.;
-          if(material>12.5){
+          if(material>16.5){
+            // Leather reuses fine woven grain; skin and hair need no texture lookup.
+            material=material<17.5?4.:0.;
+            samplePoint=vLocal*1.8;
+            textureGain=.36;
+          }else if(material>12.5){
             bool panel=material>13.5&&material<15.5;
             bool veneer=panel&&material>14.5;
             bool ceiling=material>15.5;
@@ -304,7 +320,16 @@ import { ChairmanTour } from "./chairman-tour.js";
             }
             lit+=vec3(1.0,.94,.86)*pow(spec,exponent)*gloss*direct;
           }
-          if(material>8.5)lit=mix(lit,albedo,.40);
+          if(vC.a>18.5){
+            float sheen=pow(max(0.,1.-abs(n.y-.48)),6.);
+            lit+=vec3(.09,.074,.058)*sheen*(.25+.75*direct)+.025*edge*edge;
+          }else if(vC.a>17.5){
+            // Soft warm fill in shadow and a broad highlight on curved skin.
+            lit=mix(lit,albedo*vec3(1.02,.94,.91),.22);
+            lit+=vec3(.078,.049,.036)*pow(spec,12.)+.045*albedo*edge;
+          }else if(vC.a>16.5){
+            lit+=vec3(.12,.102,.085)*pow(spec,26.)*(.4+.6*direct);
+          }else if(material>8.5)lit=mix(lit,albedo,.40);
           gl_FragColor=vec4(clamp(lit*uLight,0.0,1.0),1.0);
         }
       `;
@@ -319,6 +344,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
+      this.skyMesh=null;
       this.loadMaterialAtlas();
     }
     loadMaterialAtlas() {
@@ -565,27 +591,33 @@ import { ChairmanTour } from "./chairman-tour.js";
             [0,1.337,-.064],[.89,.88,.84],[side*.3,.42,-.86],a);
         }
       });
-      this.cylinder(a,[0,1.29,.003],[0,1.466,.003],.053,mix(skin,[.38,.18,.12],.14),10);
-      profile([[1.406,.013,.023,-.067],[1.419,.044,.058,-.041],[1.449,.073,.082,-.017],
-        [1.502,.092,.102,.002],[1.536,.091,.102,.005],[1.582,.092,.106,.004],
-        [1.626,.082,.089,.012],[1.657,.045,.047,.014]],skin);
+      this.material("skin",()=>{
+        this.cylinder(a,[0,1.29,.003],[0,1.466,.003],.053,mix(skin,[.38,.18,.12],.14),10);
+        profile([[1.406,.013,.023,-.067],[1.419,.044,.058,-.041],[1.449,.073,.082,-.017],
+          [1.502,.092,.102,.002],[1.536,.091,.102,.005],[1.582,.092,.106,.004],
+          [1.626,.082,.089,.012],[1.657,.045,.047,.014]],skin);
+      });
       // Off-centre part and crown, with a longer cut for some employees.
       const part=index%2?-1:1;
-      this.sphere(a,0,1.606,.02,.101,.072,.111,hair,14,8);
-      this.sphere(a,0,1.557,.071,.095,.105,.054,hair,12,8);
-      this.sphere(a,part*.024,1.623,-.058,.08,.047,.057,mix(hair,[.49,.37,.27],.15),12,6);
-      if(!chairman&&index%3===1)this.sphere(a,0,1.459,.092,.108,.158,.059,hair,10,7);
+      this.material("hair",()=>{
+        this.sphere(a,0,1.606,.02,.101,.072,.111,hair,14,8);
+        this.sphere(a,0,1.557,.071,.095,.105,.054,hair,12,8);
+        this.sphere(a,part*.024,1.623,-.058,.08,.047,.057,mix(hair,[.49,.37,.27],.15),12,6);
+        if(!chairman&&index%3===1)this.sphere(a,0,1.459,.092,.108,.158,.059,hair,10,7);
+      });
       for(const side of [-1,1]){
         const x=side*.035;
-        this.sphere(a,side*.091,1.501,.003,.015,.031,.019,mix(skin,[.72,.29,.21],.15),8,5);
-        this.sphere(a,side*.087,1.567,.002,.014,.058,.052,hair,8,5);
+        this.material("skin",()=>this.sphere(a,side*.091,1.501,.003,.015,.031,.019,mix(skin,[.72,.29,.21],.15),8,5));
+        this.material("hair",()=>this.sphere(a,side*.087,1.567,.002,.014,.058,.052,hair,8,5));
         this.sphere(a,x,1.529,-.09,.018,.007,.008,[.82,.79,.74],8,5);
         this.sphere(a,x,1.529,-.097,.006,.006,.003,[.15,.12,.10],8,5);
         this.sphere(a,x-.002,1.531,-.1,.0015,.0015,.001,[.97,.95,.9],5,3);
-        this.sphere(a,x,1.546,-.093,.019,.0035,.005,hair,8,4);
+        this.material("hair",()=>this.sphere(a,x,1.546,-.093,.019,.0035,.005,hair,8,4));
       }
-      this.sphere(a,0,1.508,-.098,.011,.028,.015,skin,8,6);
-      this.sphere(a,0,1.491,-.107,.014,.011,.014,mix(skin,[.8,.4,.3],.14),8,5);
+      this.material("skin",()=>{
+        this.sphere(a,0,1.508,-.098,.011,.028,.015,skin,8,6);
+        this.sphere(a,0,1.491,-.107,.014,.011,.014,mix(skin,[.8,.4,.3],.14),8,5);
+      });
       this.sphere(a,0,1.462,-.1,.022,.005,.006,mix(skin,[.45,.16,.15],.52),10,4);
       if(chairman){
         const shirt=[.85,.86,.83],lapel=mix(jacket,[.59,.61,.63],.15);
@@ -1146,6 +1178,17 @@ import { ChairmanTour } from "./chairman-tour.js";
       const wholeCampus=this.focusScene==="overview"&&!this.followId;
       gl.uniform4fv(this.loc.atriumRect,ATRIUM);
       gl.uniform1i(this.loc.roofGlass,0);
+      if(!flash){
+        if(!this.skyMesh){
+          const sky=empty();
+          this.material("sky",()=>this.box(sky,0,0,0,100,100,100,[1,1,1]));
+          this.skyMesh=this.upload(sky);
+        }
+        gl.uniform1i(this.loc.atrium,0);
+        gl.depthMask(false);
+        this.drawMesh(this.skyMesh,this.cameraEye);
+        gl.depthMask(true);
+      }
       if(wholeCampus){
         gl.uniform1i(this.loc.atrium,0);
         for(let floor=0;floor<FLOOR_Y.length;floor++){
@@ -1213,14 +1256,22 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.drawMesh(this.people.get(e.id)?.mesh,body,yaw);
         if(Math.abs(floorY-FLOOR_Y[visibleFloor])<.10)
           this.shadow(contacts,x+.065,z-.045,.38,.30,floorY+.054,.34);
-        for(const side of [-1,1]){
-          const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
-          const hip=[side*.09,.825,.005], knee=[side*.097,.454,step*.46-.053-lift*.35], ankle=[side*.103,.081+lift,step];
-          this.cylinder(arms,hip,knee,.074,trousers,8);
-          this.sphere(arms,...knee,.063,.063,.064,trousers,8,5);
-          this.cylinder(arms,knee,ankle,.052,trousers,8);
-          this.sphere(arms,ankle[0],ankle[1]-.019,ankle[2]-.054,.061,.048,.126,[.095,.09,.085],9,5);
-        }
+        this.material("fabric",()=>{
+          for(const side of [-1,1]){
+            const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
+            const hip=[side*.09,.825,.005], knee=[side*.097,.454,step*.46-.053-lift*.35], ankle=[side*.103,.081+lift,step];
+            this.cylinder(arms,hip,knee,.074,trousers,8);
+            this.sphere(arms,...knee,.063,.063,.064,trousers,8,5);
+            this.cylinder(arms,knee,ankle,.052,trousers,8);
+          }
+        });
+        this.material("leather",()=>{
+          for(const side of [-1,1]){
+            const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
+            const ankle=[side*.103,.081+lift,step];
+            this.sphere(arms,ankle[0],ankle[1]-.019,ankle[2]-.054,.061,.048,.126,[.095,.09,.085],9,5);
+          }
+        });
         const wave=Math.sin(t*3+i)*.045,typing=this.motion&&e.status==="thinking"?Math.sin(t*17+i)*.045:0;
         for(const side of [-1,1]){
           const shoulder=[side*.207,1.225,0], elbow=[side*.245,1.005,-stride*side*.32];
@@ -1251,7 +1302,7 @@ import { ChairmanTour } from "./chairman-tour.js";
             this.cylinder(arms,elbow,wrist,.042,jacket,8);
           });
           if(chairman)this.cylinder(arms,wrist,hand,.035,[.83,.84,.8],8);
-          this.sphere(arms,...hand,.037,.047,.035,skin,8,5);
+          this.material("skin",()=>this.sphere(arms,...hand,.037,.047,.035,skin,8,5));
           if(!onFoot&&side===1&&(e.status==="break"||(actionIndex>=0&&action?.key==="coffee")))this.cylinder(arms,[hand[0],hand[1]-.01,hand[2]-.03],[hand[0],hand[1]+.105,hand[2]-.03],.042,this.palette.surface,9);
         }
         const cy=Math.cos(yaw),sy=Math.sin(yaw);
