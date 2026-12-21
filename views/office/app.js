@@ -895,11 +895,18 @@ import { createCustomTour } from "./custom-tour.js";
     if(j.kind==="meeting"&&j.roles)return ["pro","con","judge"].map(role=>state.employees.find(p=>p.id===j.roles[role])?.name||"未指定").join(" / ");
     return j.employee_id?"历史员工":"未分配";
   };
-  const jobNextStep = j => ({review:"等待你验收成果",plan_review:"等待你确认主管拆解计划",failed:"失败，可重试或交接",blocked:"遇到阻塞，可调整负责人",interrupted:"执行中断，可重试",queued:"排队等待工作时段与调用额度",running:"模型正在处理",done:"已完成",cancelled:"已取消"}[j.status]||"打开档案查看详情");
+  const jobNextStep = j => j.status==="queued"
+    ? state.paused?"等待恢复任务调度":state.phase==="lunch"?"午休中，午休结束后继续":state.phase!=="open"?"等待下一个工作时段":"等待调用额度或并发空位"
+    : ({review:"等待你验收成果",plan_review:"等待你确认主管拆解计划",failed:"失败，可重试或交接",blocked:"遇到阻塞，可调整负责人",interrupted:"执行中断，可重试",running:"模型正在处理",done:"已完成",cancelled:"已取消"}[j.status]||"打开档案查看详情");
   const jobNote = j => j.reason || jobNextStep(j);
   let jobDetailsSignature = "";
   function renderJobs() {
     const jobs=allJobs(), group=$("jobFilter").value, query=$("jobSearch").value.trim().toLocaleLowerCase();
+    const paused=Boolean(state.paused),phase=state.phase||"closed";
+    $("jobQueueStatus").textContent=paused?"任务调度已暂停":phase==="lunch"?"午休中":phase==="open"?"任务队列运行中":"非工作时段";
+    $("jobQueueHint").textContent=paused?"不再启动新模型步骤，当前步骤完成后等待恢复":phase==="lunch"?"午休结束后继续处理排队任务":phase==="open"?"按额度与并发设置执行":"排队任务会在下个工作时段继续";
+    $("jobQueueToggle").textContent=paused?"恢复任务调度":"暂停新工作";
+    $("jobQueueToggle").setAttribute("aria-pressed",String(paused));
     const matches=jobs.filter(j=>!query||[j.title,jobOwner(j),jobKind(j),labels[j.status],j.reason,jobNextStep(j)].some(v=>String(v||"").toLocaleLowerCase().includes(query)));
     for(const option of $("jobFilter").options){
       const label=option.dataset.label+"（"+matches.filter(jobGroups[option.value]).length+"）";
@@ -1050,6 +1057,18 @@ import { createCustomTour } from "./custom-tour.js";
     field.focus();
     toast(field.value.trim()?"已选好负责人，现有任务草稿已保留":"已选好负责人，写下任务目标后提交");
   }
+  function openActionableJobs() {
+    setTab("workbench");
+    $("jobFilter").value="actionable";
+    renderJobs();
+    $("jobQuickFilters").scrollIntoView({block:"center"});
+    $("jobQuickFilters").querySelector('[data-job-filter="actionable"]')?.focus({preventScroll:true});
+  }
+  function activateSceneObject(key) {
+    if(key==="object-meeting-table"){openMeetingShortcut();addRecentAction("在会议桌发起辩论","▦");return;}
+    if(key==="object-tea-cabinet"){$("coffeeButton").click();return;}
+    if(key==="object-chairman-board"){openActionableJobs();addRecentAction("从经营看板查看待处理工作","▤");}
+  }
   async function patrolCurrentFocus() {
     const focus=currentFocus();
     if(!focus.id) return toast("先选择一个员工或虚拟董事长",true);
@@ -1110,6 +1129,9 @@ import { createCustomTour } from "./custom-tour.js";
     $("themeSelect").onchange = ()=>act("scene",{theme_id:$("themeSelect").value});
     $("toggleOffice").onclick = ()=>act("settings",{mode:state.office_open?"closed":"open"});
     $("pauseCompany").onclick = ()=>act("settings",{paused:!state.paused});
+    $("jobQueueToggle").onclick = ()=>act("settings",{paused:!state.paused});
+    $("chairmanBoard").onclick=()=>activateSceneObject("object-chairman-board");
+    $("chairmanBoard").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activateSceneObject("object-chairman-board");}};
     $("toggleEvents").onclick = ()=>act("settings",{random_events:!state.random_events});
     $("coffeeButton").onclick = async ()=>{if(await act("coffee"))addRecentAction("安排同事去茶水间","☕");}; $("randomButton").onclick = async ()=>{if(await act("event"))addRecentAction("触发办公室小事","✧");};
     $("quickInteract").onclick=openInteractionDialog;
@@ -1319,6 +1341,7 @@ import { createCustomTour } from "./custom-tour.js";
           renderer3d=window.CompanyOffice3D.create($("officeScene"),{
             onEmployee:id=>{ if (id==="chairman") setChairmanDriving(true); else openEmployee(state.employees.find(p=>p.id===id)); },
             onSeat:seat=>seatClick(seat),
+            onObject:activateSceneObject,
             onMove:async(seat,pos)=>{const layout=copy(state.layout);layout[seat]=pos;await act("scene",{layout});},
             onDrag:value=>dragging=value,
             onFirstPersonChange:syncChairmanView,

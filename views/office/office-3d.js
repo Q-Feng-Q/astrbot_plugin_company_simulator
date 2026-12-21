@@ -94,6 +94,11 @@ import { ChairmanTour } from "./chairman-tour.js";
   Object.assign(sceneTargets,{overview:[20,5.7,22],open:sceneTargets["f2-open"],meeting:sceneTargets["f1-meeting"],
     lounge:sceneTargets["f1-lounge"],parking:sceneTargets["outdoor-parking"]});
   for(const [id,view] of Object.entries(floorTargets))sceneTargets[id]=view.target;
+  const objectHotspots={
+    "object-meeting-table":{scene:"f1-meeting",text:"会议桌 · 发起辩论",position:[42,FLOOR_Y[0]+1.16,36.6]},
+    "object-tea-cabinet":{scene:"f1-lounge",text:"茶水柜 · 安排咖啡",position:[7,FLOOR_Y[0]+1.18,24]},
+    "object-chairman-board":{scene:"f3-chairman",text:"经营看板 · 查看待处理",position:[35.40,FLOOR_Y[2]+3.02,4.18]},
+  };
   function inverse(m) {
     const rows = Array.from({length:4}, (_,r) => Array.from({length:8}, (_,c) => c<4?m[c*4+r]:Number(c-4===r)));
     for(let i=0;i<4;i++){
@@ -1019,6 +1024,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       for(const [key,text] of sceneCatalog)label(key,text,"zone");
       if(this.editing){for(const seat of Object.keys(this.state.layout)){const el=label(seat,seat.replace("desk-","工位 "),"seat",()=>this.callbacks.onSeat?.(seat));el.onpointerdown=e=>this.pointerDown(e,seat);el.onkeydown=e=>this.nudge(e,seat);}}
       else for(const e of this.actorList()){if(["off","away"].includes(e.status))continue;const el=label(e.id,e.name+" · "+(statuses[e.status]||e.status),"person",()=>this.callbacks.onEmployee?.(e.id));el.dataset.status=e.status;el.title=e.current_task||e.title;}
+      if(!this.editing)for(const [key,item] of Object.entries(objectHotspots)){const el=label(key,item.text,"object",()=>this.callbacks.onObject?.(key));el.title=item.text;el.setAttribute("aria-label",item.text);}
       for(const [key,el] of this.labels)if(!wanted.has(key)){el.remove();this.labels.delete(key);}
     }
     nudge(event,seat) {
@@ -1356,14 +1362,18 @@ import { ChairmanTour } from "./chairman-tour.js";
         gl.depthMask(false);this.drawMesh(this.contactMesh);gl.depthMask(true);
       }
       this.armMesh=this.upload(arms,this.armMesh,true);this.drawMesh(this.armMesh);
+      const followedPosition=this.followId&&this.positions[this.followId];
+      const activeRoom=followedPosition?this.sceneForPosition(followedPosition):persistedSceneToView[this.focusScene]||this.focusScene;
       for(const [key,el] of this.labels){let pos;
         if(this.firstPerson){el.hidden=true;continue;}
+        const object=objectHotspots[key];
         if(sceneTargets[key]){const point=sceneTargets[key];pos=[point[0],point[1]+.1,point[2]];}
+        else if(object)pos=object.position;
         else if(key==="office")pos=[-4.3,.08,3.7];else if(key==="meeting")pos=[4.75,.08,-.1];else if(key==="lounge")pos=[4.75,.08,4.7];
         else if(key.startsWith("desk-")){const p=this.seatPosition(key);pos=[p[0],p[1]+1.95,p[2]];}
         else{const p=this.positions[key];if(p)pos=[p[0],p[1]+1.82,p[2]];}
         const layer=sceneTargets[key]?floorIndex(sceneTargets[key][1]):key.startsWith("desk-")?seatMap(key).floor:this.positions[key]?(this.stairFloor(this.positions[key])??floorIndex(this.positions[key][1])):0;
-        const labelOnView=wholeCampus?(key==="roof-garden"||key==="outdoor-parking"):layer===visibleFloor;
+        const labelOnView=object?!this.editing&&activeRoom===object.scene:wholeCampus?(key==="roof-garden"||key==="outdoor-parking"):layer===visibleFloor;
         const q=pos&&labelOnView&&this.project(pos),visible=q&&q.x>4&&q.x<this.width-4&&q.y>4&&q.y<this.height-30&&Math.cos(this.theta)>-.15;
         el.hidden=!visible;if(visible)el.style.transform="translate("+q.x.toFixed(1)+"px,"+q.y.toFixed(1)+"px) translate(-50%,-100%)";
       }

@@ -93,6 +93,11 @@ fieldset legend { font-size:12px;color:var(--muted); }
 .job-card .job-owner,.job-card small { grid-column:1/-1;min-width:0;color:var(--muted);overflow-wrap:anywhere;font-size:11px;line-height:1.5; }
 .job-card .job-owner { color:var(--ink); }
 .job-card small { padding-top:6px;border-top:1px solid var(--line); }
+.job-control-bar { display:flex;align-items:center;gap:10px;margin-left:auto;min-width:0; }
+.job-control-copy { display:grid;gap:2px;min-width:0; }
+.job-control-copy b { color:var(--ink);font-size:12px; }
+.job-control-copy small { color:var(--muted);font-size:10px;line-height:1.4; }
+.job-control-bar button { min-height:36px;white-space:nowrap; }
 .job-kind,.job-status { font-size:11px; }
 .job-kind { background:var(--accent-soft);color:var(--ink);border-radius:5px;padding:1px 5px; }
 .job-status { justify-self:end;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--surface),var(--ink) 6%);white-space:nowrap; }
@@ -125,7 +130,7 @@ body[data-style="festival"] .room-wall { background:color-mix(in srgb,var(--acce
 .reduce-motion *,.reduce-motion *::before,.reduce-motion *::after { animation:none!important;transition:none!important;scroll-behavior:auto!important; }
 .tab-hidden *,.tab-hidden *::before,.tab-hidden *::after { animation-play-state:paused!important; }
 @media(max-width:900px){.work-forms{grid-template-columns:1fr}.job-list{grid-template-columns:1fr}.topbar{flex-wrap:wrap}.panel-head{flex-wrap:wrap}.sidebar{overflow-y:auto}}
-@media(max-width:560px){.job-quick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.job-quick-filters button{justify-content:space-between}.job-card{padding:11px}.desk-actions{display:grid;grid-template-columns:1fr}.desk-actions button{width:100%}}
+@media(max-width:560px){.job-quick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.job-quick-filters button{justify-content:space-between}.job-card{padding:11px}.desk-actions{display:grid;grid-template-columns:1fr}.desk-actions button{width:100%}.job-control-bar{width:100%;margin:2px 0 0;justify-content:space-between}.job-control-copy{flex:1}}
 @media(max-width:730px){.sidebar{overflow-y:hidden}.form-row{gap:8px}.inline-form{flex-wrap:wrap}.inline-form input{flex-basis:100%}.scene-card-head h2{font-size:16px}.main-content{padding:16px 12px}.employee-card{padding:10px}.employee-copy b{font-size:12px}.employee-copy small{font-size:10px}.employee-state{font-size:9px}.activity-text{font-size:11px}.activity-time{font-size:10px}.panel-card{padding:16px}.avatar-token{transform:translate(-50%,-50%) scale(.8)}.scene-caption{font-size:9px}}
 
 /* Polished miniature office: gentle perspective, bevels, ambient light and readable controls. */
@@ -259,6 +264,8 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 .world-labels { position:absolute;inset:0;z-index:5;pointer-events:none;overflow:hidden; }
 .world-label { position:absolute;left:0;top:0;white-space:nowrap;will-change:transform; }
 .world-label.person,.world-label.seat { pointer-events:auto;padding:4px 8px;border:1px solid color-mix(in srgb,var(--ink),transparent 90%);border-radius:7px;background:color-mix(in srgb,var(--surface),transparent 6%);box-shadow:0 3px 9px #0000000b;color:var(--ink);font-size:10px;font-weight:600;line-height:1.4; }
+.world-label.object { pointer-events:auto;padding:6px 9px;border:1px solid color-mix(in srgb,var(--accent),transparent 38%);border-radius:999px;background:color-mix(in srgb,var(--surface),transparent 5%);box-shadow:0 5px 14px color-mix(in srgb,var(--ink),transparent 82%);color:var(--ink);font-size:10px;font-weight:750;line-height:1.35;cursor:pointer;backdrop-filter:blur(9px); }
+.world-label.object:hover,.world-label.object:focus-visible { background:var(--accent-soft);border-color:var(--accent);box-shadow:0 7px 18px color-mix(in srgb,var(--accent),transparent 70%); }
 .world-label.person::before { content:'';display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--plant);margin-right:5px; }
 .world-label.person[data-status="break"]::before { background:var(--lamp); }
 .world-label.person[data-status="meeting"]::before { background:var(--accent); }
@@ -283,7 +290,7 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 .office-scene.has-webgl .camera-tools { border-color:color-mix(in srgb,var(--ink),transparent 91%);background:color-mix(in srgb,var(--surface),transparent 11%);box-shadow:0 8px 22px color-mix(in srgb,var(--ink),transparent 88%),inset 0 1px #fff9;backdrop-filter:blur(12px); }
 .office-scene.has-webgl .camera-tools button { transition:transform .2s,background .2s,box-shadow .2s; }
 .office-scene.has-webgl .camera-tools button:hover { transform:translateY(-2px);box-shadow:0 4px 9px color-mix(in srgb,var(--accent),transparent 72%); }
-.office-scene.has-webgl .world-label.person,.office-scene.has-webgl .world-label.seat { border-color:color-mix(in srgb,var(--surface),var(--desk-edge) 20%);border-radius:9px;background:color-mix(in srgb,var(--surface),transparent 8%);box-shadow:0 7px 16px color-mix(in srgb,var(--ink),transparent 82%),inset 0 1px #fff;backdrop-filter:blur(8px);transition:transform .18s,border-color .18s,box-shadow .18s; }
+.office-scene.has-webgl .world-label.person,.office-scene.has-webgl .world-label.seat,.office-scene.has-webgl .world-label.object { border-color:color-mix(in srgb,var(--surface),var(--desk-edge) 20%);border-radius:9px;background:color-mix(in srgb,var(--surface),transparent 8%);box-shadow:0 7px 16px color-mix(in srgb,var(--ink),transparent 82%),inset 0 1px #fff;backdrop-filter:blur(8px);transition:transform .18s,border-color .18s,box-shadow .18s; }
 .office-scene.has-webgl .world-label.person:hover,.office-scene.has-webgl .world-label.seat:hover { transform:translateY(-2px);box-shadow:0 10px 20px color-mix(in srgb,var(--ink),transparent 76%); }
 .office-scene.has-webgl .scene-time,.office-scene.has-webgl .scene-event { backdrop-filter:blur(12px);box-shadow:0 8px 22px color-mix(in srgb,var(--ink),transparent 84%),inset 0 1px #fff9; }
 .tab-panel:not([hidden]) { display:grid;gap:16px;align-content:start;min-width:0; }
@@ -642,7 +649,8 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 }
 
 /* Chairman office board. The matching physical board is generated in the WebGL room mesh. */
-.chairman-board{position:absolute;right:27%;top:22%;z-index:9;width:236px;padding:11px 12px 10px;border:7px solid #6f4b2e;border-radius:4px;background:linear-gradient(145deg,#193b35,#102a28 68%,#0b211f);box-shadow:0 12px 25px #1b171266,inset 0 0 0 2px #a77b4b66;color:#e8e4c9;transform:perspective(700px) rotateY(-5deg);font-family:'Nunito','Microsoft YaHei',sans-serif}
+.chairman-board{position:absolute;right:27%;top:22%;z-index:9;width:236px;padding:11px 12px 10px;border:7px solid #6f4b2e;border-radius:4px;background:linear-gradient(145deg,#193b35,#102a28 68%,#0b211f);box-shadow:0 12px 25px #1b171266,inset 0 0 0 2px #a77b4b66;color:#e8e4c9;transform:perspective(700px) rotateY(-5deg);font-family:'Nunito','Microsoft YaHei',sans-serif;cursor:pointer;transition:box-shadow .18s,border-color .18s}
+.chairman-board:hover,.chairman-board:focus-visible{border-color:#a77b4b;box-shadow:0 15px 30px #1b171288,inset 0 0 0 2px #d3b17488;outline:2px solid #d3b174;outline-offset:3px}
 .chairman-board[hidden]{display:none}
 .chairman-board::after{content:"";position:absolute;inset:7px;background:repeating-linear-gradient(0deg,transparent 0 24px,#dce6cd12 25px 26px);pointer-events:none}
 .chairman-board-head,.chairman-board-date,.chairman-board-grid,.chairman-board-foot{position:relative;z-index:1}

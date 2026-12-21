@@ -104,7 +104,7 @@
             <div id="employeeLayer" class="employee-layer"></div>
             <div class="scene-overlay"></div>
             <div class="scene-time"><span class="scene-time-sun">☼</span><span id="sceneClock">上午好</span><b id="sceneOpenLabel">营业中</b></div>
-            <section class="chairman-board" id="chairmanBoard" aria-label="董事长办公室统计看板" hidden>
+            <section class="chairman-board" id="chairmanBoard" role="button" tabindex="0" aria-label="公司经营统计看板，打开待处理工作" title="点击查看待处理工作" hidden>
               <div class="chairman-board-head"><span>公司经营统计</span><b>LIVE</b></div>
               <div class="chairman-board-date" id="chairmanBoardDate">实时数据</div>
               <div class="chairman-board-grid">
@@ -228,7 +228,7 @@
 
       <section class="tab-panel" id="tab-workbench" role="tabpanel" aria-labelledby="nav-workbench" data-tab-panel="workbench" hidden>
       <section class="panel-card workbench" id="workbench">
-        <div class="panel-head"><div><div class="section-kicker">MAKE THINGS HAPPEN</div><h2>任务与会议</h2></div><span id="usageLabel"></span></div>
+        <div class="panel-head"><div><div class="section-kicker">MAKE THINGS HAPPEN</div><h2>任务与会议</h2></div><div class="job-control-bar"><div class="job-control-copy"><b id="jobQueueStatus">队列运行中</b><small id="jobQueueHint">按工作时段与调用额度执行</small></div><button type="button" class="btn-soft" id="jobQueueToggle">暂停新工作</button></div><span id="usageLabel"></span></div>
         <div class="work-forms">
           <form id="taskForm"><h3>派发任务</h3><label>目标与验收要求<textarea id="taskTitle" required maxlength="1000" rows="3" placeholder="为公司设计一份春节活动方案，包含时间表与分工"></textarea></label>
             <div class="form-row"><label>负责人<select id="taskOwner" required></select></label><label>工作方式<select id="taskKind"><option value="task">直接完成文本任务</option><option value="plan">主管拆解（确认后派发）</option></select></label></div>

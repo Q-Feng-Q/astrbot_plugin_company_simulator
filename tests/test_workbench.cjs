@@ -19,15 +19,27 @@ const { once } = require("node:events");
         {id:"active",kind:"task",title:"开放区域说明",employee_id:"employee-2",status:"queued",created_at:"2026-12-15",history:[{output:"初稿",feedback:"再细化"}]},
         {id:"old",kind:"task",title:"年度归档",employee_id:"employee-3",status:"done",created_at:"2026-12-14"},
       ];
-      window.AstrBotPluginView={ready:async()=>{},apiGet:async path=>{
-        const p=await (await fetch("/__bridge/"+path)).json();
+      const withFixtures=p=>{
         p.state.tasks=window.workbenchJobs;
         p.state.employees=[{id:"employee-1",name:"小星",title:"设计师",department:"创意组",seat_id:Object.keys(p.state.layout)[0],color:"#ee9d68",status:"idle",current_task:""}];
         return p;
-      },apiPost:async()=>{throw Error("unexpected workbench write");}};
+      };
+      window.AstrBotPluginView={ready:async()=>{},apiGet:async path=>withFixtures(await (await fetch("/__bridge/"+path)).json()),apiPost:async(path,data)=>{
+        if(path!=="action"||data?.action!=="settings")throw Error("unexpected workbench write");
+        const response=await fetch("/__bridge/action",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+        const payload=await response.json();if(!response.ok)throw Error(payload.error);return withFixtures(payload);
+      }};
     });
     await page.goto(url);
     await page.locator("#nav-workbench").click();
+    assert.match(await page.locator("#jobQueueStatus").textContent(),/任务队列运行中/);
+    await page.locator("#jobQueueToggle").click();
+    await page.waitForFunction(()=>document.querySelector("#jobQueueStatus").textContent==="任务调度已暂停");
+    assert.equal(await page.locator("#jobQueueToggle").textContent(),"恢复任务调度");
+    assert.match(await page.locator('[data-job="active"] small').textContent(),/等待恢复任务调度/);
+    await page.locator("#jobQueueToggle").click();
+    await page.waitForFunction(()=>document.querySelector("#jobQueueStatus").textContent==="任务队列运行中");
+    assert.equal(await page.locator("#jobQueueToggle").textContent(),"暂停新工作");
     await page.locator("#taskTitle").fill("保留这条任务草稿");
     await page.locator("#nav-overview").click();
     const desk=page.locator('#deskLayer [data-seat="desk-1"]');
