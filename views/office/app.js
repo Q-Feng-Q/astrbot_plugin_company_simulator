@@ -1111,6 +1111,17 @@ import { createCustomTour } from "./custom-tour.js";
   }
   function wire() {
     wireChairmanDriving();
+    // Keep secondary mouse gestures inside the scene. Preserve keyboard menus and touch.
+    const scene=$("officeScene");
+    const blockRightMouse=event=>{
+      if(event.pointerType && event.pointerType!=="mouse")return;
+      if(event.button!==2 && !(event.buttons & 2))return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    for(const type of ["pointerdown","mousedown","mousemove","mouseup","contextmenu","auxclick"]){
+      scene.addEventListener(type,blockRightMouse,true);
+    }
     $("employeeQuery").addEventListener("input",renderEmployeeFinder);
     for(const id of ["employeeRoomFilter","employeeDepartmentFilter","employeeStatusFilter"])$(id).addEventListener("change",renderEmployeeFinder);
     $("employeeClearFilters").onclick=()=>{
