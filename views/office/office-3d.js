@@ -1175,7 +1175,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       if(this.followId){const pos=this.positions[this.followId];if(pos){focus=[pos[0],(pos[1]||0)+.68,pos[2]];const scene=this.sceneForPosition(pos);if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,this.followId);}}}
       const ease=this.motion?1-Math.exp(-Math.max(.016,(performance.now()-(this.lastCameraAt||performance.now()))/1000)*5):1;this.lastCameraAt=performance.now();this.target=this.target.map((v,i)=>v+(focus[i]-v)*ease);
       const room=ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene],floorView=floorTargets[this.focusScene],tanHalfFov=Math.tan(21*Math.PI/180);
-      let viewScale=Math.max(84,96/Math.max(.65,aspect));
+      // Leave room for the near corners of the campus in narrow viewports.
+      let viewScale=Math.max(84,124/Math.max(.65,aspect));
       if(this.followId)viewScale=Math.max(7,9/Math.max(.7,aspect));
       else if(room){
         const [x0,x1,z0,z1]=room.rect,w=x1-x0,d=z1-z0;

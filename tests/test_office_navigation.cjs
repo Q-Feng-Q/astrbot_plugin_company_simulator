@@ -36,7 +36,7 @@ async function bridge() {
     assert.equal(await page.locator("#buildingScenes").isHidden(),true);
     await page.locator('[data-floor-nav="1F"]').click();
     assert.equal(await active('[data-floor-nav="1F"]'),"true");
-    assert.equal(await active('[data-building-scene="reception"]'),"true");
+    assert.equal(await page.locator('[data-building-scene][aria-pressed="true"]').count(),0,"floor view does not select a room");
     const meetingFloor=await page.evaluate(()=>window.__office.state.building.floors.findIndex(f=>f.rooms.some(r=>r.id==="meeting-room"))+1);
     if(meetingFloor!==1) await page.locator(`[data-floor-nav="${meetingFloor}F"]`).click();
     const meeting=page.locator('[data-building-scene="meeting-room"]');
@@ -52,7 +52,7 @@ async function bridge() {
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),1);
     await page.locator('[data-floor-nav="3F"]').click();
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),2);
-    assert.equal(await active('[data-building-scene="chairman-office"]'),"true");
+    assert.equal(await page.locator('[data-building-scene][aria-pressed="true"]').count(),0,"floor view does not select a room");
     await page.locator("#decorateButton").click();
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),1);
     await page.locator('[data-building-scene="team-office-d"]').click();
@@ -70,10 +70,10 @@ async function bridge() {
     await page.locator("#decorateButton").click();
     await page.locator('[data-floor-nav="屋顶"]').click();
     assert.equal(await page.evaluate(()=>window.__office.activeFloor()),3);
-    assert.equal(await active('[data-building-scene="roof-garden"]'),"true");
+    assert.equal(await page.locator('[data-building-scene][aria-pressed="true"]').count(),0,"floor view does not select a room");
     await page.locator('[data-floor-nav="室外"]').click();
     assert.ok(await page.locator('[data-building-scene="parking"]').isVisible());
-    assert.equal(await active('[data-building-scene="parking"]'),"true");
+    assert.equal(await page.locator('[data-building-scene][aria-pressed="true"]').count(),0,"floor view does not select a room");
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.locator("#chairmanDrive").click();
     assert.equal(await page.locator("#chairmanDriveBar").isVisible(),true);

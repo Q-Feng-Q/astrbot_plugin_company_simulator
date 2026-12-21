@@ -50,33 +50,16 @@
       <section class="scene-card">
         <div class="scene-card-head">
           <div><div class="section-kicker">LIVE OFFICE <span class="live-dot"></span></div><h2>办公室现场</h2><p id="themeDescription">看看大家都在做什么</p></div>
-          <div class="scene-actions" role="group" aria-label="办公室操作">
-            <button type="button" class="btn-soft" id="findEmployeeShortcut">查找同事</button>
-            <button type="button" class="btn-soft" id="meetingButton"><span class="scene-action-glyph" aria-hidden="true">▦</span><span data-action-label>召开辩论</span></button>
-            <button type="button" class="btn-soft" id="interactionButton"><span class="scene-action-glyph" aria-hidden="true">✦</span><span data-action-label>安排互动</span></button>
-            <button type="button" class="btn-soft" id="coffeeButton"><span class="scene-action-glyph" aria-hidden="true">☕</span><span data-action-label>去茶水间</span></button>
-            <button type="button" class="btn-soft" id="decorateButton" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">✿</span><span data-action-label>装修模式</span></button>
-            <button type="button" class="btn-soft event-toggle" id="toggleEvents" title="开关自动日常事件"><span class="scene-action-glyph" aria-hidden="true">◌</span><span data-action-label>日常事件开</span></button>
-            <button type="button" class="btn-icon" id="randomButton" title="现在发生一件小事" aria-label="现在发生一件小事"><span class="scene-action-glyph" aria-hidden="true">✧</span><span data-action-label>触发小事</span></button>
-            <button type="button" class="btn-icon" id="resetCamera" hidden title="重置 3D 视角" aria-label="重置 3D 视角"><span class="scene-action-glyph" aria-hidden="true">⌖</span><span data-action-label>重置视角</span></button>
-            <button type="button" class="btn-icon" id="focusMode" title="切换专注视角" aria-label="切换专注视角" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">◉</span><span data-action-label>专注视角</span></button>
-          </div>
+          <button type="button" class="btn-icon" id="focusMode" title="切换专注视角" aria-label="切换专注视角" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">◉</span><span data-action-label>专注视角</span></button>
         </div>
         <div class="scene-frame">
           <div class="view-controls" id="directorBar" hidden>
-            <div class="view-controls-top">
-              <label>镜头跟随 <select id="followEmployee"><option value="">不跟随</option></select></label>
-              <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
-              <button type="button" class="btn-primary" id="chairmanDrive" aria-pressed="false" hidden>亲自操控董事长</button>
-              <button type="button" class="btn-soft" id="chairmanFirstPerson" aria-label="第一人称视角" aria-pressed="false" aria-controls="officeScene" title="以董事长的视角查看办公室" hidden>第一人称</button>
-              <span class="director-status" id="followSceneLabel">全景视角</span>
-            </div>
             <div class="campus-nav" role="group" aria-label="浏览公司场景">
               <div class="campus-floors" id="campusFloors" role="group" aria-label="选择区域">
                 <button type="button" class="btn-soft" data-focus-scene="overview" aria-pressed="true">全景</button>
-                <button type="button" class="btn-soft" data-floor-nav="1F" aria-pressed="false">1F 接待与后勤</button>
-                <button type="button" class="btn-soft" data-floor-nav="2F" aria-pressed="false">2F 团队办公与管理</button>
-                <button type="button" class="btn-soft" data-floor-nav="3F" aria-pressed="false">3F 董事长与高管</button>
+                <button type="button" class="btn-soft" data-floor-nav="1F" title="接待与后勤" aria-pressed="false">1F 接待</button>
+                <button type="button" class="btn-soft" data-floor-nav="2F" title="团队办公与管理" aria-pressed="false">2F 办公</button>
+                <button type="button" class="btn-soft" data-floor-nav="3F" title="董事长与高管" aria-pressed="false">3F 高管</button>
                 <button type="button" class="btn-soft" data-floor-nav="屋顶" aria-pressed="false">屋顶天台</button>
                 <button type="button" class="btn-soft" data-floor-nav="室外" aria-pressed="false">室外</button>
               </div>
@@ -119,19 +102,35 @@
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
           <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工看档案、点工位派任务或换摆件　·　</span>场景动画不会触发模型调用</span></div>
-          <section class="control-deck" aria-label="快捷操作与当前对象">
+          <section class="control-deck" aria-label="公司控制台">
             <div class="quick-action-head">
-              <div><div class="section-kicker">COMMAND DECK</div><h3>快捷操作</h3></div>
+              <div><div class="section-kicker">COMMAND CENTER</div><h3>公司控制台</h3></div>
               <span class="shortcut-hint">按 <kbd>1</kbd>–<kbd>5</kbd> 切换页签 · <kbd>R</kbd> 重置 · <kbd>H</kbd> 专注 · <kbd>I</kbd> 互动 · <kbd>E</kbd> 小事件</span>
             </div>
+            <div class="view-controls-top" id="followTools" hidden>
+              <label>镜头跟随 <select id="followEmployee"><option value="">不跟随</option></select></label>
+              <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
+              <button type="button" class="btn-primary" id="chairmanDrive" aria-pressed="false" hidden>亲自操控董事长</button>
+              <button type="button" class="btn-soft" id="chairmanFirstPerson" aria-label="第一人称视角" aria-pressed="false" aria-controls="officeScene" title="以董事长的视角查看办公室" hidden>第一人称</button>
+              <span class="director-status" id="followSceneLabel">全景视角</span>
+            </div>
             <div class="quick-actions" role="group" aria-label="快捷操作">
-              <button type="button" class="quick-action" id="quickInteract"><span>✦</span><b>安排互动</b><small>让同事动起来</small></button>
+              <button type="button" class="quick-action" id="findEmployeeShortcut"><span aria-hidden="true">♙</span><b>查找同事</b><small>搜索、定位员工</small></button>
+              <button type="button" class="quick-action" id="meetingButton"><span aria-hidden="true">▦</span><b data-action-label>召开辩论</b><small>设置议题与正反方</small></button>
+              <button type="button" class="quick-action" id="interactionButton"><span aria-hidden="true">✦</span><b data-action-label>安排互动</b><small>让同事动起来</small></button>
+              <button type="button" class="quick-action" id="coffeeButton"><span aria-hidden="true">☕</span><b data-action-label>去茶水间</b><small>安排一段休息</small></button>
+              <button type="button" class="quick-action" id="decorateButton" aria-pressed="false"><span aria-hidden="true">✿</span><b data-action-label>装修模式</b><small>布置公司与工位</small></button>
+              <button type="button" class="quick-action" id="randomButton" title="现在发生一件小事"><span aria-hidden="true">✧</span><b data-action-label>触发小事</b><small>来点日常变化</small></button>
               <button type="button" class="quick-action" id="quickPatrol"><span>⌁</span><b>发起巡查</b><small>跟随当前对象</small></button>
-              <button type="button" class="quick-action" id="quickMeeting"><span>▦</span><b>邀请会议</b><small>马上进入议题</small></button>
-              <button type="button" class="quick-action" id="quickCoffee"><span>☕</span><b>送杯咖啡</b><small>触发一个小动作</small></button>
-              <button type="button" class="quick-action" id="quickEvent"><span>✧</span><b>触发小事</b><small>给办公室一点变化</small></button>
               <button type="button" class="quick-action" id="quickSpeak"><span>♛</span><b>董事长发言</b><small>以 BOSS 身份说话</small></button>
             </div>
+            <details class="overview-more-tools">
+              <summary>更多工具 <span>日常事件与镜头</span></summary>
+              <div class="overview-more-grid">
+                <button type="button" class="quick-action event-toggle" id="toggleEvents" title="开关自动日常事件"><span aria-hidden="true">◌</span><b data-action-label>日常事件开</b><small>自动安排公司小事</small></button>
+                <button type="button" class="quick-action" id="resetCamera" hidden title="重置 3D 视角"><span aria-hidden="true">⌖</span><b data-action-label>重置视角</b><small>重新适配公司全景</small></button>
+              </div>
+            </details>
             <div class="focus-card" id="focusCard">
               <div class="focus-avatar" id="focusAvatar">◎</div>
               <div class="focus-copy"><div class="section-kicker">CURRENT FOCUS</div><h3 id="focusObjectName">全景视角</h3><p id="focusObjectMeta">自由浏览公司</p><p id="focusObjectTask">选择员工或虚拟董事长后，这里会显示他正在做什么。</p></div>
@@ -139,6 +138,37 @@
               <div class="focus-actions"><button type="button" class="btn-soft" id="focusLocate">定位</button><button type="button" class="btn-soft" id="focusInteract">互动</button><button type="button" class="btn-soft" id="focusAssignTask" hidden>给他派任务</button><button type="button" class="btn-soft" id="focusPatrol">让他巡查</button><button type="button" class="btn-soft" id="focusSpeak">让董事长发言</button></div>
             </div>
             <div class="interaction-status" id="interactionStatus" hidden aria-live="polite"><div class="interaction-status-top"><b id="interactionStatusTitle">互动进行中</b><span id="interactionStatusTime"></span></div><div class="interaction-progress"><i id="interactionProgressBar"></i></div><small id="interactionStatusPeople"></small></div>
+            <section class="boss-card panel-card">
+              <div class="panel-head"><h2>BOSS 指令台</h2><span>公司布置模板 · 定向交办员工</span></div>
+              <form id="bossForm" class="inline-form boss-command-form"><select id="bossTarget" aria-label="指令目标"><option value="">公司装修指令</option></select><input id="bossCommand" required maxlength="1000" placeholder="布置公司迎接春节，或让主管巡查一下公司" /><button class="btn-primary">下达指令</button></form>
+              <p class="hint">选择员工后会把指令交给该员工；选择“虚拟董事长”会让董事长直接发言。巡查和移动会自动切换楼层视角。未选择员工时可执行公司装修模板。</p>
+              <details class="chairman-controls">
+                <summary class="chairman-controls-summary"><span>虚拟董事长控制</span><span id="chairmanStatus">待命</span></summary>
+                <div class="chairman-controls-body">
+                  <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
+                  <div id="chairmanTourControls" hidden><div class="form-row">
+                    <label>董事长巡楼路线<select id="chairmanTourPreset">
+                      <option value="campus">全楼巡视 · 9 站</option>
+                      <option value="amenities">一楼公共设施 · 4 站</option>
+                      <option value="custom">自定义巡楼</option>
+                    </select></label>
+                    <button type="button" class="btn-soft" id="chairmanTourStart">开始巡楼</button>
+                    <button type="button" class="btn-soft" id="chairmanTourStop" disabled>停止巡楼</button>
+                  </div>
+                    <fieldset id="customTourEditor" class="custom-tour" hidden>
+                      <legend>编辑自定义路线</legend>
+                      <p class="hint" id="customTourRules">按顺序设置 2–8 站，可回访同一房间。</p>
+                      <div class="custom-tour-add"><label>添加目的地<select id="customTourRoom" aria-describedby="customTourRules"></select></label><button type="button" class="btn-soft" id="customTourAdd">添加一站</button></div>
+                      <ol id="customTourStops" aria-label="自定义巡楼站点"></ol>
+                      <p id="customTourStatus" class="hint" role="status" aria-live="polite"></p>
+                    </fieldset>
+                  </div>
+                  <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
+                  <p id="chairmanDriveHint" class="hint" hidden>选择第一人称后，拖动画面转头。用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
+                  <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
+                </div>
+              </details>
+            </section>
             <div class="recent-actions"><div class="recent-actions-head"><b>最近操作</b><button type="button" class="text-button" id="clearRecentActions">清空</button></div><div id="recentActionList" class="recent-action-list"><span class="hint">还没有操作记录</span></div></div>
           </section>
           <div id="chairmanDriveBar" class="chairman-drive-bar" hidden>
@@ -162,40 +192,6 @@
         <button class="btn-soft" id="exportLayout">导出布局</button><button class="btn-soft" id="importLayout">导入布局</button>
         <input type="file" id="layoutFile" accept="application/json,.json" hidden />
       </div>
-      <section class="boss-card panel-card">
-        <div class="panel-head"><h2>BOSS 指令台</h2><span>公司布置模板 · 定向交办员工</span></div>
-        <form id="bossForm" class="inline-form boss-command-form"><select id="bossTarget" aria-label="指令目标"><option value="">公司装修指令</option></select><input id="bossCommand" required maxlength="1000" placeholder="布置公司迎接春节，或让主管巡查一下公司" /><button class="btn-primary">下达指令</button></form>
-        <p class="hint">选择员工后会把指令交给该员工；选择“虚拟董事长”会让董事长直接发言。巡查和移动会自动切换楼层视角。未选择员工时可执行公司装修模板。</p>
-        <details class="chairman-controls">
-          <summary class="chairman-controls-summary"><span>虚拟董事长控制</span><span id="chairmanStatus">待命</span></summary>
-          <div class="chairman-controls-body">
-          <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
-          <div id="chairmanTourControls" hidden><div class="form-row">
-            <label>董事长巡楼路线<select id="chairmanTourPreset">
-              <option value="campus">全楼巡视 · 9 站</option>
-              <option value="amenities">一楼公共设施 · 4 站</option>
-              <option value="custom">自定义巡楼</option>
-            </select></label>
-            <button type="button" class="btn-soft" id="chairmanTourStart">开始巡楼</button>
-            <button type="button" class="btn-soft" id="chairmanTourStop" disabled>停止巡楼</button>
-          </div>
-            <fieldset id="customTourEditor" class="custom-tour" hidden>
-              <legend>编辑自定义路线</legend>
-              <p class="hint" id="customTourRules">按顺序设置 2–8 站，可回访同一房间。</p>
-              <div class="custom-tour-add">
-                <label>添加目的地<select id="customTourRoom" aria-describedby="customTourRules"></select></label>
-                <button type="button" class="btn-soft" id="customTourAdd">添加一站</button>
-              </div>
-              <ol id="customTourStops" aria-label="自定义巡楼站点"></ol>
-              <p id="customTourStatus" class="hint" role="status" aria-live="polite"></p>
-            </fieldset>
-          </div>
-          <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
-          <p id="chairmanDriveHint" class="hint" hidden>选择第一人称后，拖动画面转头。用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
-          <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
-          </div>
-        </details>
-      </section>
       </div>
 
       <section class="tab-panel" id="tab-team" role="tabpanel" aria-labelledby="nav-team" data-tab-panel="team" hidden>

@@ -554,6 +554,8 @@ import { createCustomTour } from "./custom-tour.js";
   }
   function focusChairmanSpeech() {
     clearChairmanInput();
+    setHudCollapsed(false);
+    $("chairmanSay").closest("details").open=true;
     $("chairmanSay").focus();
   }
   function wireChairmanDriving() {
@@ -1100,7 +1102,7 @@ import { createCustomTour } from "./custom-tour.js";
     }
   }
   function speakAsChairman() {
-    followChairman(); setTab("overview"); $("chairmanSay").focus();
+    followChairman(); setTab("overview"); focusChairmanSpeech();
     $("chairmanSay").scrollIntoView({block:"center"});
   }
   let customTourControls;
@@ -1151,11 +1153,7 @@ import { createCustomTour } from "./custom-tour.js";
     $("chairmanBoard").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activateSceneObject("object-chairman-board");}};
     $("toggleEvents").onclick = ()=>act("settings",{random_events:!state.random_events});
     $("coffeeButton").onclick = async ()=>{if(await act("coffee"))addRecentAction("安排同事去茶水间","☕");}; $("randomButton").onclick = async ()=>{if(await act("event"))addRecentAction("触发办公室小事","✧");};
-    $("quickInteract").onclick=openInteractionDialog;
     $("quickPatrol").onclick=patrolCurrentFocus;
-    $("quickMeeting").onclick=openMeetingShortcut;
-    $("quickCoffee").onclick=$("coffeeButton").onclick;
-    $("quickEvent").onclick=$("randomButton").onclick;
     $("quickSpeak").onclick=speakAsChairman;
     $("focusLocate").onclick=()=>{const focus=currentFocus();if(!focus.id)return toast("当前是全景视角，请先选择对象",true);if(focus.chairman)followChairman();else locateEmployee(focus.person);};
     $("focusInteract").onclick=openInteractionDialog;
@@ -1395,6 +1393,7 @@ import { createCustomTour } from "./custom-tour.js";
           setSceneArtStyle(savedSceneArtStyle());
           renderSceneNavigation();
           $("directorBar").hidden=false;
+          $("followTools").hidden=false;
           $("flatTeamOfficeControl").hidden=true;
           $("chairmanDrive").hidden=false;
           $("chairmanFirstPerson").hidden=false;
