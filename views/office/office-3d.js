@@ -20,7 +20,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     leather:17,skin:18,hair:19,sky:20};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const PIXEL_RENDER_SCALE=.34;
+
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
   // 场景目录与后端保持稳定的 scene id，旧版 open/meeting/lounge 仍然兼容。
   const sceneCatalog = [
@@ -134,6 +134,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     setArtStyle(style) {
       this.pixelArt=style!=="realistic";
       this.root.classList.toggle("pixel-art-scene",this.pixelArt);
+      if(this.state)this.update(this.state,this.theme);
       this.resize();this.request();
       return this.pixelArt?"pixel":"realistic";
     }
@@ -199,16 +200,34 @@ import { ChairmanTour } from "./chairman-tour.js";
           vec3 sun=vec3(-0.43,0.80,0.415);
           float direct=max(dot(n,sun),0.0);
           float bounce=max(dot(n,vec3(.76,.23,-.61)),0.0);
-          if(uPixelArt){direct=floor(direct*3.0+.5)/3.0;bounce=floor(bounce*2.0+.5)/2.0;}
+
           float sky=n.y*.5+.5;
           float edge=1.0-max(dot(n,viewDir),0.0);
           float spec=clamp(dot(n,normalize(sun+viewDir)),0.0,1.0);
           vec3 albedo=vC.rgb;
           float roofPane=float(uRoofGlass&&within&&
             (distance(albedo,vec3(0.51,0.69,0.73))<0.006||material>4.5&&material<5.5));
-          if(roofPane>0.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;
+          if(!uPixelArt&&roofPane>0.5&&mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<0.5)discard;
           float distanceToEye=length(eye);
-          float close=1.0-smoothstep(11.0,31.0,distanceToEye);
+          if(uPixelArt){
+            // Block faces use local coordinates so their pattern moves with each model.
+            vec3 axis=abs(n);
+            vec2 face=axis.y>.7?vLocal.xz:(axis.x>.7?vLocal.zy:vLocal.xy);
+            vec2 tile=face*2.;
+            vec2 id=floor(tile);
+            float seed=fract(sin(dot(mod(id,64.),vec2(17.13,43.71)))*437.21);
+            float fleck=fract(sin(dot(mod(floor(tile*8.),64.),vec2(13.2,7.7)))*127.3);
+            float surface=1.+(seed-.5)*.12+(fleck-.5)*.075;
+            if(distanceToEye<40. && (material<3.5||material>9.5&&material<16.5)){
+              vec2 seam=abs(fract(tile)-.5);
+              surface*=1.-.14*smoothstep(.465,.5,max(seam.x,seam.y))*(1.-smoothstep(18.,40.,distanceToEye));
+            }
+            vec3 block=mix(vec3(dot(albedo,vec3(.3,.6,.1))),albedo,1.16);
+            block*=surface*(.68+.25*sky+.21*direct+.09*bounce);
+            if(material>4.5&&material<5.5)block=mix(block,vec3(.44,.78,.94),.37);
+            gl_FragColor=vec4(block*uLight,1.);return;
+          }
+          float close=1.0-smoothstep(18.0,74.0,distanceToEye);
           // Reuse the atlas sample for local finish variation, fading with the grain.
           float grain=0.0;
           vec3 samplePoint=material>3.5&&material<4.5?vLocal:vWorld;
@@ -276,7 +295,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               albedo*=1.0+fade*(variation-joint*(carpet?.065:.24));
             }
           }
-          if(!uPixelArt&&close>.005&&material>.5&&material<4.5){
+          if(close>.005&&material>.5&&material<4.5){
             float wood=1.0-step(1.5,material), stone=step(1.5,material)*(1.0-step(2.5,material));
             float fabric=step(3.5,material);
             float angle=clamp(abs(dot(n,viewDir)),0.0,1.0);
@@ -289,10 +308,12 @@ import { ChairmanTour } from "./chairman-tour.js";
               vec3 texel=texture2D(uMaterialAtlas,tileOffset+vec2(.01172)+uv*.47656).rgb;
               float luma=dot(texel,vec3(.2126,.7152,.0722));
               grain=clamp(luma-.54,-.36,.31)*detail*textureGain;
-              float strength=.52+.39*wood+.10*stone+.15*fabric;
+              float strength=.72+.47*wood+.16*stone+.18*fabric;
+              // Grain also breaks up the reflection on polished surfaces.
+              spec=clamp(spec+grain*(.038+.045*stone),0.,1.);
               albedo*=1.0+grain*strength;
               // Keep a little of the warm/cool variation in the wood photograph.
-              albedo*=1.0+(texel-luma)*(.32*wood*detail);
+              albedo*=1.0+(texel-luma)*((.62*wood+.20*stone+.16*fabric)*detail*textureGain);
             }else{
               // Neutral, cheap texture-like grain if the offline photo fails.
               vec2 uv=materialUV(samplePoint,n,wood,stone,fabric);
@@ -352,13 +373,7 @@ import { ChairmanTour } from "./chairman-tour.js";
           }else if(vC.a>16.5){
             lit+=vec3(.12,.102,.085)*pow(spec,26.)*(.4+.6*direct);
           }else if(material>8.5)lit=mix(lit,albedo,.40);
-          vec3 pixelColor=clamp(lit*uLight,0.0,1.0);
-          if(uPixelArt){
-            vec2 cell=mod(floor(gl_FragCoord.xy),vec2(2.0));
-            float dither=(cell.x+cell.y*2.0-1.5)*.018;
-            pixelColor=floor(clamp(pixelColor+dither,0.0,1.0)*5.0+.5)/5.0;
-          }
-          gl_FragColor=vec4(pixelColor,1.0);
+          gl_FragColor=vec4(clamp(lit*uLight,0.,1.),1.);
         }
       `;
       const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(message);}return s;};
@@ -425,8 +440,18 @@ import { ChairmanTour } from "./chairman-tour.js";
         quad(a,b,c,d,col,normal,arr){for(const p of [a,b,c,a,c,d]){arr.p.push(...p);arr.n.push(...normal);arr.c.push(...col,this.materialId||0);}}
     smoothQuad(a,b,c,d,col,arr){for(const v of [a,b,c,a,c,d]){arr.p.push(...v.p);arr.n.push(...v.n);arr.c.push(...col,this.materialId||0);}}
     box(arr,x,y,z,w,h,d,col){const x0=x-w/2,x1=x+w/2,y0=y-h/2,y1=y+h/2,z0=z-d/2,z1=z+d/2,q=(a,b,c,e,n)=>this.quad(a,b,c,e,col,n,arr);q([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1]);q([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1]);q([x0,y0,z0],[x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[-1,0,0]);q([x1,y0,z1],[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[1,0,0]);q([x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[x0,y1,z0],[0,1,0]);q([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0]);}
-    sphere(arr,x,y,z,rx,ry,rz,col,seg=9,rings=6){for(let j=0;j<rings;j++)for(let i=0;i<seg;i++){const at=(u,v)=>{const t=v*Math.PI,a=u*Math.PI*2,n=[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)];return{p:[x+n[0]*rx,y+n[1]*ry,z+n[2]*rz],n};};this.smoothQuad(at(i/seg,j/rings),at((i+1)/seg,j/rings),at((i+1)/seg,(j+1)/rings),at(i/seg,(j+1)/rings),col,arr);}}
-    cylinder(arr,a,b,r,col,seg=8){const axis=norm(sub(b,a)),ref=Math.abs(axis[1])>.92?[1,0,0]:[0,1,0],u=norm(cross(axis,ref)),v=norm(cross(axis,u));for(let i=0;i<seg;i++){const at=t=>add(a,add(mul(u,Math.cos(t)*r),mul(v,Math.sin(t)*r))),p=at(i*2*Math.PI/seg),q=at((i+1)*2*Math.PI/seg),n=norm(add(norm(sub(p,a)),norm(sub(q,a))));this.quad(p,q,add(q,sub(b,a)),add(p,sub(b,a)),col,n,arr);this.quad(a,q,p,a,col,mul(axis,-1),arr);this.quad(b,add(p,sub(b,a)),add(q,sub(b,a)),b,col,axis,arr);}}
+    sphere(arr,x,y,z,rx,ry,rz,col,seg=9,rings=6){
+      if(this.pixelArt)return this.box(arr,x,y,z,rx*1.78,ry*1.85,rz*1.78,col);
+      for(let j=0;j<rings;j++)for(let i=0;i<seg;i++){const at=(u,v)=>{const t=v*Math.PI,a=u*Math.PI*2,n=[Math.sin(t)*Math.cos(a),Math.cos(t),Math.sin(t)*Math.sin(a)];return{p:[x+n[0]*rx,y+n[1]*ry,z+n[2]*rz],n};};this.smoothQuad(at(i/seg,j/rings),at((i+1)/seg,j/rings),at((i+1)/seg,(j+1)/rings),at(i/seg,(j+1)/rings),col,arr);}}
+    cylinder(arr,a,b,r,col,seg=8){
+      if(this.pixelArt){
+        const delta=sub(b,a),size=delta.map(Math.abs),major=size.indexOf(Math.max(...size));
+        const steps=Math.min(12,Math.max(1,Math.ceil(Math.max(...size.filter((_,i)=>i!==major))/Math.max(.08,1.5*r))));
+        const dims=size.map((v,i)=>i===major?v/steps:2*r);
+        for(let i=0;i<steps;i++)this.box(arr,...add(a,mul(delta,(i+.5)/steps)),...dims,col);
+        return;
+      }
+      const axis=norm(sub(b,a)),ref=Math.abs(axis[1])>.92?[1,0,0]:[0,1,0],u=norm(cross(axis,ref)),v=norm(cross(axis,u));for(let i=0;i<seg;i++){const at=t=>add(a,add(mul(u,Math.cos(t)*r),mul(v,Math.sin(t)*r))),p=at(i*2*Math.PI/seg),q=at((i+1)*2*Math.PI/seg),n=norm(add(norm(sub(p,a)),norm(sub(q,a))));this.quad(p,q,add(q,sub(b,a)),add(p,sub(b,a)),col,n,arr);this.quad(a,q,p,a,col,mul(axis,-1),arr);this.quad(b,add(p,sub(b,a)),add(q,sub(b,a)),b,col,axis,arr);}}
 
     seatPosition(seat, layout=this.previewLayout||this.state.layout) {
       return seatWorld(layout[seat],seat);
@@ -592,6 +617,28 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     personMesh(person,index) {
       const a=empty(),{chairman,skin,hair,jacket,trousers}=this.wardrobe(person,index);
+      if(this.pixelArt){
+        const cube=(x,y,z,w,h,d,c)=>this.box(a,x,y,z,w,h,d,c);
+        const white=[.98,.96,.90],ink=[.09,.10,.15];
+        cube(0,1.055,0,.39,.56,.26,jacket);
+        cube(0,.81,0,.40,.09,.27,trousers);
+        cube(0,1.26,-.134,.16,.15,.014,white);
+        cube(0,1.17,-.146,.06,.25,.018,chairman?[.78,.19,.14]:trousers);
+        cube(0,1.54,0,.44,.43,.44,skin);
+        cube(0,1.76,0,.46,.12,.46,hair);
+        cube(0,1.58,.20,.46,.30,.08,hair);
+        cube(index%2?.115:-.115,1.68,-.215,.22,.085,.05,hair);
+        for(const side of [-1,1]){
+          cube(.208*side,1.64,.035,.05,.17,.34,hair);
+          cube(.103*side,1.55,-.225,.085,.052,.016,white);
+          cube(.087*side,1.55,-.238,.044,.055,.014,ink);
+          cube(.103*side,1.616,-.227,.095,.022,.016,hair);
+          cube(.23*side,1.52,0,.04,.095,.09,skin);
+          if(chairman)cube(.105*side,1.59,-.25,.18,.018,.023,ink);
+        }
+        cube(0,1.424,-.224,.094,.023,.016,[.52,.24,.18]);
+        return this.upload(a);
+      }
       // Model faces -Z. Keep adult proportions instead of scaling up the head to identify roles.
       // Elliptical cross sections [height, width radius, depth radius, depth offset].
       // Derive the normals from adjacent rings so the jaw and shoulders taper smoothly.
@@ -1011,11 +1058,11 @@ import { ChairmanTour } from "./chairman-tour.js";
       const actors=this.actorList();
       const ids=new Set(actors.map(e=>e.id));
       for(const [id,data] of this.people)if(!ids.has(id)){this.deleteMesh(data.mesh);this.people.delete(id);this.gaits.delete(id);delete this.positions[id];}
-      actors.forEach((e,i)=>{const sig=e.color+"/"+i+"/"+theme.id+e.title+['idle','thinking'].includes(e.status),old=this.people.get(e.id);if(!old||old.sig!==sig){if(old)this.deleteMesh(old.mesh);this.people.set(e.id,{sig,mesh:this.personMesh(e,i)});}});
+      actors.forEach((e,i)=>{const sig=this.pixelArt+"/"+e.color+"/"+i+"/"+theme.id+e.title+['idle','thinking'].includes(e.status),old=this.people.get(e.id);if(!old||old.sig!==sig){if(old)this.deleteMesh(old.mesh);this.people.set(e.id,{sig,mesh:this.personMesh(e,i)});}});
       this.syncLabels();this.request();
     }
     rebuild() {
-      const appearance=JSON.stringify([this.palette,this.theme.style,this.state.lights_on]);
+      const appearance=JSON.stringify([this.pixelArt,this.palette,this.theme.style,this.state.lights_on]);
       if((campus.buildCampusExterior||details.buildExteriorDetails)&&(!this.exteriorMesh||this.exteriorSignature!==appearance)){
         const exterior=empty();campus.buildCampusExterior?.(this,exterior);details.buildExteriorDetails?.(this,exterior);
         this.exteriorMesh=this.upload(exterior,this.exteriorMesh);
@@ -1198,7 +1245,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     resize() {
       const rect=this.root.getBoundingClientRect();this.width=rect.width;this.height=rect.height;
-      const scale=this.pixelArt?PIXEL_RENDER_SCALE:Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(1800000/Math.max(1,rect.width*rect.height)));
+      const scale=Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(1800000/Math.max(1,rect.width*rect.height)));
       const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
     }
     project(pos){return this.mvp&&project(pos,this.mvp,this.width,this.height);}
