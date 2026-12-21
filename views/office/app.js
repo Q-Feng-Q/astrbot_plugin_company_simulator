@@ -84,6 +84,7 @@ import { createCustomTour } from "./custom-tour.js";
   };
   const sceneCanonicalIds = Object.fromEntries(fallbackScenes.map(({id})=>[sceneViewIds[id],id]));
   const defaultPalette = {page_bg:"#f4f3ef",surface:"#fffdfa",ink:"#343735",muted:"#72776f",accent:"#df916b",accent_soft:"#f9e9dd",wall:"#fffaf0",floor:"#e7d8bd",floor_line:"#dac7a4",desk:"#b47b56",desk_edge:"#81543c",plant:"#669578",lamp:"#f5ca68",window:"#c9e5df",shadow:"#5c49302a"};
+  const SCENE_STYLE_STORAGE_KEY = "astrbot_company_simulator_art_style";
   let state, themes = [], providers = [], bots = [], bridge, renderer3d, polling = null, busy = false, editing = false, dragging = false, activeTab = "overview", hudCollapsed = false;
   let selectedJob = "", lastActivity = "", employeeSignature = "", jobSignature = "", policyDirty = false, focusedScene = "overview", focusedFloor = "";
   let toastTimer, eventTimer, actionTimer, interactionTicker, hidden = document.hidden;
@@ -92,6 +93,22 @@ import { createCustomTour } from "./custom-tour.js";
   const driveInputs = new Map();
   const driveKeys = {KeyW:"up",ArrowUp:"up",KeyA:"left",ArrowLeft:"left",KeyS:"down",ArrowDown:"down",KeyD:"right",ArrowRight:"right"};
   const driveDirections = {up:[0,-1],left:[-1,0],down:[0,1],right:[1,0]};
+
+  function savedSceneArtStyle() {
+    try { return localStorage.getItem(SCENE_STYLE_STORAGE_KEY)==="realistic"?"realistic":"pixel"; }
+    catch { return "pixel"; }
+  }
+  function setSceneArtStyle(style,persist=false) {
+    if(!renderer3d)return;
+    const selected=renderer3d.setArtStyle(style),pixel=selected==="pixel",button=$("sceneStyleToggle");
+    $("renderMode").textContent=pixel?"像素风 3D":"写实风 3D";
+    $("renderMode").nextElementSibling.textContent=pixel?"PIXEL OFFICE":"REALISTIC OFFICE";
+    button.textContent=pixel?"像素":"写实";
+    button.setAttribute("aria-pressed",String(pixel));
+    button.setAttribute("aria-label",pixel?"当前像素风，点击切换到写实风":"当前写实风，点击切换到像素风");
+    button.title=pixel?"当前像素风，点击切换到写实风":"当前写实风，点击切换到像素风";
+    if(persist)try{localStorage.setItem(SCENE_STYLE_STORAGE_KEY,selected);}catch{}
+  }
 
   function toast(message, bad = false, dialog = null) {
     if (bad && dialog?.open) {
@@ -1175,6 +1192,7 @@ import { createCustomTour } from "./custom-tour.js";
       else if(button.dataset.navFloor) focusBuildingFloor(button.dataset.navFloor);
     });
     document.querySelectorAll("[data-camera]").forEach(button=>button.onclick=()=>renderer3d?.setView(button.dataset.camera));
+    $("sceneStyleToggle").onclick=()=>setSceneArtStyle(renderer3d?.pixelArt?"realistic":"pixel",true);
     $("followEmployee").onchange = () => {
       const id = $("followEmployee").value, person = state.employees.find(item => item.id === id);
       if(id!=="chairman"){
@@ -1374,6 +1392,7 @@ import { createCustomTour } from "./custom-tour.js";
             }
           });
           renderer3d.update(state,themes.find(t=>t.id===state.theme_id));
+          setSceneArtStyle(savedSceneArtStyle());
           renderSceneNavigation();
           $("directorBar").hidden=false;
           $("flatTeamOfficeControl").hidden=true;
@@ -1383,8 +1402,6 @@ import { createCustomTour } from "./custom-tour.js";
           $("chairmanTourProgress").hidden=false;
           $("chairmanDriveHint").hidden=false;
           $("resetCamera").hidden=false;
-          $("renderMode").textContent="像素风 3D";
-          $("renderMode").nextElementSibling.textContent="PIXEL OFFICE";
         } catch(error) { console.warn("WebGL office fallback:",error); toast("未检测到可用的 3D 图形环境，已启用兼容办公室场景"); }
       }
     }

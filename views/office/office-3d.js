@@ -131,6 +131,12 @@ import { ChairmanTour } from "./chairman-tour.js";
         root.classList.add("has-webgl","pixel-art-scene");this.request();
       } catch(error) { this.dispose();throw error; }
     }
+    setArtStyle(style) {
+      this.pixelArt=style!=="realistic";
+      this.root.classList.toggle("pixel-art-scene",this.pixelArt);
+      this.resize();this.request();
+      return this.pixelArt?"pixel":"realistic";
+    }
     initGL() {
       const gl=this.gl;
       const vertex=`
@@ -1191,7 +1197,8 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     resize() {
       const rect=this.root.getBoundingClientRect();this.width=rect.width;this.height=rect.height;
-      const w=Math.max(1,Math.round(rect.width*PIXEL_RENDER_SCALE)),h=Math.max(1,Math.round(rect.height*PIXEL_RENDER_SCALE));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
+      const scale=this.pixelArt?PIXEL_RENDER_SCALE:Math.min(window.devicePixelRatio||1,1.75,Math.sqrt(1800000/Math.max(1,rect.width*rect.height)));
+      const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
     }
     project(pos){return this.mvp&&project(pos,this.mvp,this.width,this.height);}
     ground(clientX,clientY,y=1.02) {
