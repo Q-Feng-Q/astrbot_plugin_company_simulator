@@ -86,6 +86,7 @@ async function bridge() {
     assert.equal(await page.evaluate(()=>window.__office.chairmanDriving),false);
     assert.equal(await page.evaluate(()=>document.activeElement?.id),"nav-team");
     await page.locator("#nav-overview").click();
+    await page.locator(".chairman-controls-summary").click();
     await page.locator("#chairmanFollow").click();
     const label=page.locator('[data-world-id="chairman"]');
     await label.click();
@@ -110,6 +111,7 @@ async function bridge() {
     assert.equal(await fallback.locator("#deskLayer [data-seat]").count(),7);
     assert.equal(await fallback.locator('#deskLayer [data-seat="desk-15"]').count(),1);
     assert.equal(await fallback.locator('#deskLayer [data-seat="desk-1"]').count(),0);
+    await fallback.locator(".chairman-controls-summary").click();
     assert.equal(await fallback.locator("#chairmanSay").isVisible(),true);
     console.log("Office navigation: mobile touch targets, floor/room shortcuts, accessible states, stable polling focus, pilot and 2D fallback passed.");
   } finally { if(browser)await browser.close(); server.kill(); }

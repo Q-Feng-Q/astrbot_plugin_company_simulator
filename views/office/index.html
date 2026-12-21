@@ -166,8 +166,9 @@
         <div class="panel-head"><h2>BOSS 指令台</h2><span>公司布置模板 · 定向交办员工</span></div>
         <form id="bossForm" class="inline-form boss-command-form"><select id="bossTarget" aria-label="指令目标"><option value="">公司装修指令</option></select><input id="bossCommand" required maxlength="1000" placeholder="布置公司迎接春节，或让主管巡查一下公司" /><button class="btn-primary">下达指令</button></form>
         <p class="hint">选择员工后会把指令交给该员工；选择“虚拟董事长”会让董事长直接发言。巡查和移动会自动切换楼层视角。未选择员工时可执行公司装修模板。</p>
-        <div class="chairman-controls" aria-label="虚拟董事长控制">
-          <div class="chairman-controls-head"><div><div class="section-kicker">VIRTUAL CHAIRMAN</div><h3>虚拟董事长</h3></div><span id="chairmanStatus">待命</span></div>
+        <details class="chairman-controls">
+          <summary class="chairman-controls-summary"><span>虚拟董事长控制</span><span id="chairmanStatus">待命</span></summary>
+          <div class="chairman-controls-body">
           <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
           <div id="chairmanTourControls" hidden><div class="form-row">
             <label>董事长巡楼路线<select id="chairmanTourPreset">
@@ -192,7 +193,8 @@
           <p class="hint" id="chairmanTourProgress" role="status" aria-live="polite" hidden>自动走到每一站，可按 Esc 停止，或亲自接管。</p>
           <p id="chairmanDriveHint" class="hint" hidden>选择第一人称后，拖动画面转头。用 WASD、方向键或屏幕方向键走动；Enter 发言，Esc 退出操控。要跨楼层、去屋顶或到室外，可选择目的地。</p>
           <form id="chairmanSayForm" class="inline-form"><input id="chairmanSay" maxlength="1000" aria-label="董事长发言内容" placeholder="用董事长的身份发言（仅在模拟器内显示）" required /><button class="btn-primary">董事长发言</button></form>
-        </div>
+          </div>
+        </details>
       </section>
       </div>
 

@@ -35,6 +35,7 @@ const { chromium } = require("playwright");
     });
     await page.goto(url);
     await page.locator("canvas[data-rendered=true]").waitFor();
+    await page.locator(".chairman-controls-summary").click();
     const position=()=>page.evaluate(()=>window.__office.positions.chairman);
     const distance=(a,b)=>Math.hypot(a[0]-b[0],a[2]-b[2]);
     const start=await position();

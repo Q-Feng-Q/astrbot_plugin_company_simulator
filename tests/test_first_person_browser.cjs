@@ -32,6 +32,7 @@ function bridge() {
     await page.goto(url);
     const canvas=page.locator("canvas[data-rendered=true]"), button=page.locator("#chairmanFirstPerson");
     await canvas.waitFor();
+    await page.locator(".chairman-controls-summary").click();
     const snapshot=()=>page.evaluate(()=>{
       const r=window.__office;
       return {pos:r.positions.chairman.slice(),eye:r.cameraEye?.slice(),active:r.firstPerson,yaw:r.firstPersonYaw,pitch:r.firstPersonPitch};

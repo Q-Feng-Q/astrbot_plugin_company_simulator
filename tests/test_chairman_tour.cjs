@@ -31,6 +31,26 @@ async function bridge() {
     page.on("request",request=>{if(request.method()==="POST")posts.push(request.url());});
     await page.goto(url);
     await page.locator("canvas[data-rendered=true]").waitFor();
+    const measureLayout=()=>page.evaluate(()=>{
+      const bar=document.getElementById("directorBar"), wasHidden=bar.hidden;
+      bar.hidden=false;
+      const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};};
+      const result={welcome:getComputedStyle(document.querySelector(".welcome-row")).display,actions:rect(".scene-actions"),navigation:rect("#directorBar"),stats:rect(".stats-grid"),deck:rect(".control-deck"),boss:rect(".boss-card"),bossScrollWidth:document.querySelector(".boss-card").scrollWidth,bossClientWidth:document.querySelector(".boss-card").clientWidth};
+      bar.hidden=wasHidden;
+      return result;
+    });
+    const desktop=await measureLayout();
+    assert.equal(desktop.welcome,"none","the duplicate welcome card stays out of the full-screen HUD");
+    assert.ok(desktop.actions.right<=desktop.navigation.left,"left shortcuts leave a clear lane before floor navigation");
+    assert.ok(desktop.stats.bottom<desktop.deck.top,"statistics and quick actions do not overlap");
+    assert.ok(desktop.deck.bottom<desktop.boss.top,"quick actions and BOSS command stay separate");
+    assert.ok(desktop.bossScrollWidth<=desktop.bossClientWidth+1,"BOSS command has no horizontal overflow");
+    await page.setViewportSize({width:1430,height:700});
+    const compact=await measureLayout();
+    assert.ok(compact.deck.right<compact.boss.left,"short-screen action and command docks use separate columns");
+    assert.ok(compact.deck.bottom<=700&&compact.boss.bottom<=700,"short-screen docks remain inside the viewport");
+    await page.setViewportSize({width:1430,height:1050});
+    await page.locator(".chairman-controls-summary").click();
     const start=page.locator("#chairmanTourStart"),stop=page.locator("#chairmanTourStop");
     const progress=page.locator("#chairmanTourProgress");
     await start.click();
@@ -76,6 +96,7 @@ async function bridge() {
     await page.keyboard.press("Escape");
     await page.goto(url+"/?custom-tour-restored",{waitUntil:"commit"});
     await page.locator("canvas[data-rendered=true]").waitFor();
+    await page.locator(".chairman-controls-summary").click();
     await preset.selectOption("custom");
     assert.equal(await items.count(),2);
     assert.match(await items.nth(0).textContent(),/屋顶/);

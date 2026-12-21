@@ -28,6 +28,7 @@ const { once } = require("node:events");
     });
     await page.goto(url);
     await page.locator("canvas[data-rendered=true]").waitFor({timeout:30000});
+    await page.locator(".chairman-controls-summary").click();
     await page.waitForFunction(()=>window.__office.positions.chairman);
     const initial=await page.evaluate(()=>({point:window.__office.positions.chairman,building:window.__office.state.building,layout:window.__office.state.layout}));
     assert.equal(Object.keys(initial.layout).length,28);

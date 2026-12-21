@@ -553,6 +553,78 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
   body.overview-fullscreen.hud-collapsed #tab-overview .scene-actions #focusMode .scene-action-glyph{font-size:20px;margin:0 0 2px}
 }
 
+/* Overview HUD: keep each control group in its own lane around the full-screen scene. */
+@media(min-width:901px){
+  body.overview-fullscreen #tab-overview .welcome-row{display:none}
+  body.overview-fullscreen .topbar{left:112px;top:16px;right:auto;max-width:calc(100vw - 390px)}
+  body.overview-fullscreen #tab-overview .stats-grid{top:16px;right:16px;width:clamp(250px,20vw,332px);grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  body.overview-fullscreen #tab-overview .stat-card{min-width:0;min-height:53px;padding:7px 9px;gap:8px}
+  body.overview-fullscreen #tab-overview .stat-card strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+  body.overview-fullscreen #tab-overview .stat-spark{right:6px;font-size:15px}
+  body.overview-fullscreen #tab-overview .scene-card-head{position:static;display:block;height:0;margin:0;padding:0;border:0;background:none;box-shadow:none}
+  body.overview-fullscreen #tab-overview .scene-card-head>div:first-child{display:none}
+  body.overview-fullscreen #tab-overview .scene-actions{position:fixed;left:104px;top:140px;z-index:38;display:grid;width:120px;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0;padding:8px;border:1px solid color-mix(in srgb,var(--line),transparent 20%);border-radius:16px;background:color-mix(in srgb,var(--surface),transparent 10%);box-shadow:0 14px 28px #3b30251b;backdrop-filter:blur(13px)}
+  body.overview-fullscreen #tab-overview .scene-actions button{display:grid;place-items:center;min-width:0;width:100%;min-height:42px;height:auto;padding:4px;border-radius:10px;font-size:8px;line-height:1.15;white-space:normal;text-align:center}
+  body.overview-fullscreen #tab-overview .scene-actions button[hidden]{display:none}
+  body.overview-fullscreen #tab-overview .scene-actions .scene-action-glyph{display:block;margin:0 0 2px;font-size:16px}
+  body.overview-fullscreen #tab-overview .scene-actions .btn-icon [data-action-label]{display:block}
+  body.overview-fullscreen #tab-overview .view-controls{position:fixed;left:244px;right:clamp(270px,22vw,354px);top:140px;z-index:34;max-height:calc(100vh - 164px);overflow:auto;margin:0;padding:9px 10px;border:1px solid color-mix(in srgb,var(--line),transparent 20%);border-radius:13px;background:color-mix(in srgb,var(--surface),transparent 12%);box-shadow:0 12px 26px #3b302518;backdrop-filter:blur(13px)}
+  body.overview-fullscreen #tab-overview .view-controls-top{gap:6px}
+  body.overview-fullscreen #tab-overview .campus-floors button{min-height:34px;padding:5px 8px;font-size:10px}
+  body.overview-fullscreen #tab-overview .scene-navigation{padding:6px 7px}
+  body.overview-fullscreen #tab-overview .building-scenes{max-height:88px;overflow:auto}
+  body.overview-fullscreen #tab-overview .control-deck{position:fixed;right:16px;top:calc(16px + max(126px,14vh));z-index:35;width:clamp(250px,20vw,320px);max-height:none;overflow:visible;margin:0;padding:11px;border:1px solid color-mix(in srgb,var(--line),transparent 18%);border-radius:16px;background:color-mix(in srgb,var(--surface),transparent 10%);box-shadow:0 18px 40px #30281c20;backdrop-filter:blur(16px)}
+  body.overview-fullscreen #tab-overview .quick-action-head{display:flex;align-items:center}
+  body.overview-fullscreen #tab-overview .quick-action-head h3{font-size:13px}
+  body.overview-fullscreen #tab-overview .shortcut-hint,body.overview-fullscreen #tab-overview .recent-actions{display:none}
+  body.overview-fullscreen #tab-overview .quick-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:9px}
+  body.overview-fullscreen #tab-overview .quick-action{min-height:48px;padding:6px;border-radius:10px}
+  body.overview-fullscreen #tab-overview .quick-action b{font-size:9px}
+  body.overview-fullscreen #tab-overview .quick-action small{display:none}
+  body.overview-fullscreen #tab-overview .focus-card{grid-template-columns:30px minmax(0,1fr);gap:8px;padding:8px;margin-top:8px}
+  body.overview-fullscreen #tab-overview .focus-avatar{width:30px;height:30px;font-size:17px}
+  body.overview-fullscreen #tab-overview .focus-copy h3{font-size:11px}
+  body.overview-fullscreen #tab-overview .focus-copy p{font-size:9px}
+  body.overview-fullscreen #tab-overview .focus-status,body.overview-fullscreen #tab-overview .focus-actions{display:none}
+  body.overview-fullscreen #tab-overview .interaction-status{margin-top:7px}
+  body.overview-fullscreen #tab-overview .boss-card{position:fixed;right:16px;bottom:16px;z-index:36;width:clamp(250px,20vw,320px);max-height:none;overflow:visible;margin:0;padding:11px;border:1px solid color-mix(in srgb,var(--line),transparent 18%);border-radius:16px;background:color-mix(in srgb,var(--surface),transparent 10%);box-shadow:0 18px 40px #30281c20;backdrop-filter:blur(16px)}
+  body.overview-fullscreen #tab-overview .boss-card .panel-head{margin-bottom:8px}
+  body.overview-fullscreen #tab-overview .boss-card .panel-head h2{font-size:13px}
+  body.overview-fullscreen #tab-overview .boss-card .panel-head span,body.overview-fullscreen #tab-overview .boss-card>.hint{display:none}
+  body.overview-fullscreen #tab-overview .boss-command-form{grid-template-columns:minmax(0,1fr);gap:6px;width:100%;margin:0}
+  body.overview-fullscreen #tab-overview .boss-command-form select,body.overview-fullscreen #tab-overview .boss-command-form input,body.overview-fullscreen #tab-overview .boss-command-form button{box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:36px}
+  body.overview-fullscreen #tab-overview .chairman-controls{display:block;margin-top:8px;padding:0;border:0;background:none}
+  body.overview-fullscreen #tab-overview .chairman-controls-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:5px 8px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--surface),var(--accent-soft) 32%);color:var(--ink);font-size:10px;font-weight:750;cursor:pointer;list-style:none}
+  body.overview-fullscreen #tab-overview .chairman-controls-summary::-webkit-details-marker{display:none}
+  body.overview-fullscreen #tab-overview .chairman-controls-summary::after{content:"＋";color:var(--accent);font-size:14px}
+  body.overview-fullscreen #tab-overview .chairman-controls[open] .chairman-controls-summary::after{content:"−"}
+  body.overview-fullscreen #tab-overview .chairman-controls-summary #chairmanStatus{color:var(--muted);font-size:9px;font-weight:600}
+  body.overview-fullscreen #tab-overview .chairman-controls-body{display:grid;gap:8px;margin-top:8px}
+  body.overview-fullscreen #tab-overview .chairman-controls-body .form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  body.overview-fullscreen #tab-overview .chairman-controls-body .form-row label{grid-column:1/-1;min-width:0}
+  body.overview-fullscreen #tab-overview .chairman-controls-body select,body.overview-fullscreen #tab-overview .chairman-controls-body input{min-width:0;max-width:100%}
+  body.overview-fullscreen #tab-overview .chairman-controls-body .btn-soft{min-width:0;white-space:normal}
+  body.overview-fullscreen #tab-overview .chairman-say-form{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+  body.overview-fullscreen #tab-overview .chairman-say-form input,body.overview-fullscreen #tab-overview .chairman-say-form button{box-sizing:border-box;width:100%;min-width:0}
+  body.overview-fullscreen #tab-overview .edit-tools{position:fixed;left:104px;bottom:58px;z-index:36;max-width:calc(100vw - 130px);margin:0;padding:7px 9px;border-radius:11px;background:color-mix(in srgb,var(--surface),transparent 10%);box-shadow:0 10px 24px #30281c18;backdrop-filter:blur(13px)}
+  body.overview-fullscreen #tab-overview .scene-caption{position:fixed;left:104px;bottom:14px;z-index:25;max-width:calc(100vw - 132px);padding:6px 9px;border:1px solid color-mix(in srgb,var(--line),transparent 20%);border-radius:9px;background:color-mix(in srgb,var(--surface),transparent 14%);font-size:8px;backdrop-filter:blur(11px)}
+  body.overview-fullscreen #tab-overview .chairman-drive-bar{position:fixed;left:50%;bottom:14px;z-index:40;width:auto;max-width:min(460px,calc(100vw - 140px));margin:0;transform:translateX(-50%);box-shadow:0 14px 32px #30281c25;backdrop-filter:blur(14px)}
+}
+@media(min-width:901px) and (max-height:760px){
+  body.overview-fullscreen #tab-overview .stats-grid{top:10px;right:12px}
+  body.overview-fullscreen #tab-overview .stat-card{min-height:45px;padding:5px 7px}
+  body.overview-fullscreen #tab-overview .scene-actions{top:126px}
+  body.overview-fullscreen #tab-overview .view-controls{top:126px;max-height:calc(100vh - 250px)}
+  body.overview-fullscreen #tab-overview .control-deck{top:auto;right:auto;left:104px;bottom:10px;width:min(600px,calc(100vw - 460px));padding:9px}
+  body.overview-fullscreen #tab-overview .quick-actions{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}
+  body.overview-fullscreen #tab-overview .quick-action{min-height:42px}
+  body.overview-fullscreen #tab-overview .focus-card{display:none}
+  body.overview-fullscreen #tab-overview .interaction-status{margin-top:6px;padding:7px 9px}
+  body.overview-fullscreen #tab-overview .boss-card{right:12px;bottom:10px;width:min(296px,calc(100vw - 500px));padding:9px}
+  body.overview-fullscreen #tab-overview .scene-caption{display:none}
+  body.overview-fullscreen #tab-overview .edit-tools{bottom:10px}
+}
+
 /* Chairman office board. The matching physical board is generated in the WebGL room mesh. */
 .chairman-board{position:absolute;right:27%;top:22%;z-index:9;width:236px;padding:11px 12px 10px;border:7px solid #6f4b2e;border-radius:4px;background:linear-gradient(145deg,#193b35,#102a28 68%,#0b211f);box-shadow:0 12px 25px #1b171266,inset 0 0 0 2px #a77b4b66;color:#e8e4c9;transform:perspective(700px) rotateY(-5deg);font-family:'Nunito','Microsoft YaHei',sans-serif}
 .chairman-board[hidden]{display:none}
