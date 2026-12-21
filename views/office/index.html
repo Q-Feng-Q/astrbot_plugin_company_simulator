@@ -118,7 +118,7 @@
             <div class="chairman-speech" id="chairmanSpeech" role="status" aria-live="polite" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
-          <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工查看档案　·　</span>场景动画不会触发模型调用</span></div>
+          <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工看档案、点工位派任务或换摆件　·　</span>场景动画不会触发模型调用</span></div>
           <section class="control-deck" aria-label="快捷操作与当前对象">
             <div class="quick-action-head">
               <div><div class="section-kicker">COMMAND DECK</div><h3>快捷操作</h3></div>
@@ -136,7 +136,7 @@
               <div class="focus-avatar" id="focusAvatar">◎</div>
               <div class="focus-copy"><div class="section-kicker">CURRENT FOCUS</div><h3 id="focusObjectName">全景视角</h3><p id="focusObjectMeta">自由浏览公司</p><p id="focusObjectTask">选择员工或虚拟董事长后，这里会显示他正在做什么。</p></div>
               <div class="focus-status"><span id="focusObjectStatus">可浏览</span><small id="focusObjectScene">办公室全景</small></div>
-              <div class="focus-actions"><button type="button" class="btn-soft" id="focusLocate">定位</button><button type="button" class="btn-soft" id="focusInteract">互动</button><button type="button" class="btn-soft" id="focusPatrol">让他巡查</button><button type="button" class="btn-soft" id="focusSpeak">让董事长发言</button></div>
+              <div class="focus-actions"><button type="button" class="btn-soft" id="focusLocate">定位</button><button type="button" class="btn-soft" id="focusInteract">互动</button><button type="button" class="btn-soft" id="focusAssignTask" hidden>给他派任务</button><button type="button" class="btn-soft" id="focusPatrol">让他巡查</button><button type="button" class="btn-soft" id="focusSpeak">让董事长发言</button></div>
             </div>
             <div class="interaction-status" id="interactionStatus" hidden aria-live="polite"><div class="interaction-status-top"><b id="interactionStatusTitle">互动进行中</b><span id="interactionStatusTime"></span></div><div class="interaction-progress"><i id="interactionProgressBar"></i></div><small id="interactionStatusPeople"></small></div>
             <div class="recent-actions"><div class="recent-actions-head"><b>最近操作</b><button type="button" class="text-button" id="clearRecentActions">清空</button></div><div id="recentActionList" class="recent-action-list"><span class="hint">还没有操作记录</span></div></div>
@@ -237,6 +237,12 @@
             <div class="form-row"><label>正方<select id="rolePro" required></select></label><label>反方<select id="roleCon" required></select></label><label>裁判<select id="roleJudge" required></select></label><label>轮数<select id="meetingRounds"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label></div>
             <button class="btn-primary">召集会议</button><p class="hint">每轮正反方各发言一次，裁判最后总结；1–4 轮，共 3–9 次调用。</p></form>
         </div>
+        <div id="jobQuickFilters" class="job-quick-filters" role="group" aria-label="快速筛选工作状态">
+          <button type="button" data-job-filter="all" aria-pressed="true"><span>全部</span><b data-job-count="all">0</b></button>
+          <button type="button" data-job-filter="actionable" aria-pressed="false"><span>待处理</span><b data-job-count="actionable">0</b></button>
+          <button type="button" data-job-filter="active" aria-pressed="false"><span>排队／进行中</span><b data-job-count="active">0</b></button>
+          <button type="button" data-job-filter="finished" aria-pressed="false"><span>已结束</span><b data-job-count="finished">0</b></button>
+        </div>
         <div class="job-filters" aria-label="工作筛选">
           <label>搜索工作<input id="jobSearch" type="search" placeholder="搜索标题、员工或状态"></label>
           <label>状态<select id="jobFilter">
@@ -297,6 +303,11 @@
     </form>
   </dialog>
   <dialog id="decoDialog" class="employee-dialog" aria-labelledby="decoTitle"><h2 id="decoTitle">工位装饰</h2><div id="decoChoices" class="deco-choices"></div><button class="btn-soft close-dialog">关闭</button></dialog>
+  <dialog id="deskDialog" class="employee-dialog desk-dialog" aria-labelledby="deskDialogTitle">
+    <div class="dialog-head"><div><div class="section-kicker">WORKSTATION</div><h2 id="deskDialogTitle">工位交互</h2></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+    <div id="deskDetails" class="desk-details"></div>
+    <div class="desk-actions"><button type="button" class="btn-primary" id="deskAssignTask">给员工派任务</button><button type="button" class="btn-soft" id="deskDecorate">更换桌面摆件</button><button type="button" class="btn-soft" id="deskOpenEmployee">查看员工档案</button></div>
+  </dialog>
   <dialog id="interactionDialog" class="employee-dialog interaction-dialog" aria-labelledby="interactionDialogTitle">
     <div class="dialog-head"><div><div class="section-kicker">LITTLE TEAM MOMENTS</div><h2 id="interactionDialogTitle">安排一场办公室互动</h2><p>同事们会离开工位，完成后回到原来的位置。</p></div><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
     <div id="interactionChoices" class="interaction-choices"></div>

@@ -86,12 +86,27 @@ form label { display:grid;gap:6px;font-size:12px;color:var(--muted);margin:10px 
 fieldset { border:1px solid var(--line);border-radius:10px;display:flex;gap:16px;flex-wrap:wrap;margin:10px 0; }
 fieldset label { display:flex;align-items:center;gap:6px;margin:4px 0; }
 fieldset legend { font-size:12px;color:var(--muted); }
-.job-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:24px;max-height:500px;overflow:auto; }
-.job-card { display:grid;grid-template-columns:auto 1fr auto;gap:8px;border:1px solid var(--line);border-radius:12px;background:var(--page-bg);color:var(--ink);padding:14px;text-align:left;align-items:start; }
-.job-card b { font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
-.job-card small { grid-column:2/4;color:var(--muted);overflow-wrap:anywhere; }
+.job-list { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px;max-height:500px;overflow:auto; }
+.job-card { display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:7px 9px;border:1px solid var(--line);border-radius:12px;background:var(--page-bg);color:var(--ink);padding:13px;text-align:left;align-items:center;transition:border-color .18s,background .18s,transform .18s; }
+.job-card:hover { border-color:var(--accent);background:color-mix(in srgb,var(--page-bg),var(--accent-soft) 45%);transform:translateY(-1px); }
+.job-card b { min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap; }
+.job-card .job-owner,.job-card small { grid-column:1/-1;min-width:0;color:var(--muted);overflow-wrap:anywhere;font-size:11px;line-height:1.5; }
+.job-card .job-owner { color:var(--ink); }
+.job-card small { padding-top:6px;border-top:1px solid var(--line); }
 .job-kind,.job-status { font-size:11px; }
 .job-kind { background:var(--accent-soft);color:var(--ink);border-radius:5px;padding:1px 5px; }
+.job-status { justify-self:end;padding:3px 8px;border-radius:999px;background:color-mix(in srgb,var(--surface),var(--ink) 6%);white-space:nowrap; }
+.job-quick-filters { display:flex;flex-wrap:wrap;gap:7px;margin:15px 0 2px; }
+.job-quick-filters button { display:flex;align-items:center;gap:8px;min-height:37px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);cursor:pointer;font-size:12px; }
+.job-quick-filters button[aria-pressed="true"] { border-color:var(--accent);background:var(--accent-soft);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent),transparent 60%); }
+.job-quick-filters b { min-width:20px;padding:1px 5px;border-radius:999px;background:color-mix(in srgb,var(--surface),var(--ink) 8%);font-size:10px;text-align:center; }
+.job-quick-filters button[data-job-filter="actionable"] b { background:color-mix(in srgb,#d99b45,var(--surface) 72%); }
+.desk-dialog { width:min(500px,calc(100vw - 28px)); }
+.desk-details { padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--page-bg); }
+.desk-details strong { display:block;margin-bottom:5px;font-size:15px; }
+.desk-details p { margin:4px 0;color:var(--muted);font-size:12px;line-height:1.6;overflow-wrap:anywhere; }
+.desk-actions { display:flex;flex-wrap:wrap;gap:8px;margin-top:14px; }
+.desk-actions button { min-height:40px; }
 .job-dialog { width:min(760px,calc(100vw - 28px));max-height:85vh; }
 .job-dialog h3 { overflow-wrap:anywhere; }
 .job-dialog pre { white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:13px;line-height:1.8;background:var(--page-bg);padding:14px;border-radius:10px; }
@@ -110,6 +125,7 @@ body[data-style="festival"] .room-wall { background:color-mix(in srgb,var(--acce
 .reduce-motion *,.reduce-motion *::before,.reduce-motion *::after { animation:none!important;transition:none!important;scroll-behavior:auto!important; }
 .tab-hidden *,.tab-hidden *::before,.tab-hidden *::after { animation-play-state:paused!important; }
 @media(max-width:900px){.work-forms{grid-template-columns:1fr}.job-list{grid-template-columns:1fr}.topbar{flex-wrap:wrap}.panel-head{flex-wrap:wrap}.sidebar{overflow-y:auto}}
+@media(max-width:560px){.job-quick-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.job-quick-filters button{justify-content:space-between}.job-card{padding:11px}.desk-actions{display:grid;grid-template-columns:1fr}.desk-actions button{width:100%}}
 @media(max-width:730px){.sidebar{overflow-y:hidden}.form-row{gap:8px}.inline-form{flex-wrap:wrap}.inline-form input{flex-basis:100%}.scene-card-head h2{font-size:16px}.main-content{padding:16px 12px}.employee-card{padding:10px}.employee-copy b{font-size:12px}.employee-copy small{font-size:10px}.employee-state{font-size:9px}.activity-text{font-size:11px}.activity-time{font-size:10px}.panel-card{padding:16px}.avatar-token{transform:translate(-50%,-50%) scale(.8)}.scene-caption{font-size:9px}}
 
 /* Polished miniature office: gentle perspective, bevels, ambient light and readable controls. */
