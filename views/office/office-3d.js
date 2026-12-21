@@ -20,6 +20,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     leather:17,skin:18,hair:19,sky:20};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const PIXEL_RENDER_SCALE=.34;
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
   // 场景目录与后端保持稳定的 scene id，旧版 open/meeting/lounge 仍然兼容。
   const sceneCatalog = [
@@ -112,7 +113,7 @@ import { ChairmanTour } from "./chairman-tour.js";
   }
   class Renderer {
     constructor(root, callbacks={}) {
-      this.root=root;this.callbacks=callbacks;this.positions={};this.people=new Map();this.labels=new Map();this.meshes=[];this.pointers=new Map();
+      this.root=root;this.callbacks=callbacks;this.positions={};this.people=new Map();this.labels=new Map();this.meshes=[];this.pointers=new Map();this.pixelArt=true;
       this.theta=.48;this.phi=.58;this.zoom=1;this.firstPerson=false;this.firstPersonYaw=0;this.firstPersonPitch=0;this.firstPersonFov=66;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
       this.canvas=document.createElement("canvas");this.canvas.className="office-webgl";this.canvas.tabIndex=0;
       this.canvas.setAttribute("aria-label","3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。");
@@ -127,7 +128,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.initGL();this.bind();
         this.resizeObserver=new ResizeObserver(()=>this.request());this.resizeObserver.observe(root);
         this.intersection=new IntersectionObserver(entries=>{this.visible=entries[0].isIntersecting;this.request();});this.intersection.observe(root);
-        root.classList.add("has-webgl");this.request();
+        root.classList.add("has-webgl","pixel-art-scene");this.request();
       } catch(error) { this.dispose();throw error; }
     }
     initGL() {
@@ -157,6 +158,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         uniform vec4 uAtrium;
         uniform sampler2D uMaterialAtlas;
         uniform bool uMaterialReady;
+        uniform bool uPixelArt;
         vec2 materialUV(vec3 p,vec3 n,float wood,float stone,float fabric){
           vec3 d=abs(n);
           // A single world-aligned projection per face avoids three fetches.
@@ -191,6 +193,7 @@ import { ChairmanTour } from "./chairman-tour.js";
           vec3 sun=vec3(-0.43,0.80,0.415);
           float direct=max(dot(n,sun),0.0);
           float bounce=max(dot(n,vec3(.76,.23,-.61)),0.0);
+          if(uPixelArt){direct=floor(direct*3.0+.5)/3.0;bounce=floor(bounce*2.0+.5)/2.0;}
           float sky=n.y*.5+.5;
           float edge=1.0-max(dot(n,viewDir),0.0);
           float spec=clamp(dot(n,normalize(sun+viewDir)),0.0,1.0);
@@ -267,7 +270,7 @@ import { ChairmanTour } from "./chairman-tour.js";
               albedo*=1.0+fade*(variation-joint*(carpet?.065:.24));
             }
           }
-          if(close>.005&&material>.5&&material<4.5){
+          if(!uPixelArt&&close>.005&&material>.5&&material<4.5){
             float wood=1.0-step(1.5,material), stone=step(1.5,material)*(1.0-step(2.5,material));
             float fabric=step(3.5,material);
             float angle=clamp(abs(dot(n,viewDir)),0.0,1.0);
@@ -343,7 +346,13 @@ import { ChairmanTour } from "./chairman-tour.js";
           }else if(vC.a>16.5){
             lit+=vec3(.12,.102,.085)*pow(spec,26.)*(.4+.6*direct);
           }else if(material>8.5)lit=mix(lit,albedo,.40);
-          gl_FragColor=vec4(clamp(lit*uLight,0.0,1.0),1.0);
+          vec3 pixelColor=clamp(lit*uLight,0.0,1.0);
+          if(uPixelArt){
+            vec2 cell=mod(floor(gl_FragCoord.xy),vec2(2.0));
+            float dither=(cell.x+cell.y*2.0-1.5)*.018;
+            pixelColor=floor(clamp(pixelColor+dither,0.0,1.0)*5.0+.5)/5.0;
+          }
+          gl_FragColor=vec4(pixelColor,1.0);
         }
       `;
       const compile=(type,src)=>{const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)){const message=gl.getShaderInfoLog(s);gl.deleteShader(s);throw Error(message);}return s;};
@@ -353,7 +362,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.program=gl.createProgram();shaders.forEach(s=>gl.attachShader(this.program,s));gl.linkProgram(this.program);
         if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.program));
       } finally {shaders.forEach(s=>gl.deleteShader(s));}
-      this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass"),atlas:gl.getUniformLocation(this.program,"uMaterialAtlas"),atlasReady:gl.getUniformLocation(this.program,"uMaterialReady")};
+      this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass"),atlas:gl.getUniformLocation(this.program,"uMaterialAtlas"),atlasReady:gl.getUniformLocation(this.program,"uMaterialReady"),pixelArt:gl.getUniformLocation(this.program,"uPixelArt")};
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
@@ -1181,8 +1190,8 @@ import { ChairmanTour } from "./chairman-tour.js";
       return multiply(perspective(42*Math.PI/180,aspect,.1,320),lookAt(eye,this.target,[0,1,0]));
     }
     resize() {
-      const rect=this.root.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,1.75,Math.sqrt(1800000/Math.max(1,rect.width*rect.height)));this.width=rect.width;this.height=rect.height;
-      const w=Math.max(1,Math.round(rect.width*d)),h=Math.max(1,Math.round(rect.height*d));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
+      const rect=this.root.getBoundingClientRect();this.width=rect.width;this.height=rect.height;
+      const w=Math.max(1,Math.round(rect.width*PIXEL_RENDER_SCALE)),h=Math.max(1,Math.round(rect.height*PIXEL_RENDER_SCALE));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
     }
     project(pos){return this.mvp&&project(pos,this.mvp,this.width,this.height);}
     ground(clientX,clientY,y=1.02) {
@@ -1207,7 +1216,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       if(action){actionProgress=(now-action.started)/action.duration;if(actionProgress>=1){this.action=null;action=null;actionProgress=0;}}
       const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
-      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);
+      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);gl.uniform1i(this.loc.pixelArt,this.pixelArt?1:0);
       gl.uniform3fv(this.loc.eye,this.cameraEye);const visibleFloor=this.activeFloor();
       gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
       gl.uniform1i(this.loc.atlas,0);gl.uniform1i(this.loc.atlasReady,this.atlasReady?1:0);
@@ -1472,7 +1481,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:(floorTargets[scene] ? .96 : .9);this.request();}
     focusFloor(floor){const scene={"1F":"floor-1F","2F":"floor-2F","3F":"floor-3F","屋顶":"floor-roof","室外":"floor-outdoor"}[floor]||floor;if(!(scene in floorTargets))return false;this.focusZone(scene);return true;}
     reset(){if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
-    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.atlasTexture)this.gl.deleteTexture(this.atlasTexture);if(this.program)this.gl.deleteProgram(this.program);}}
+    dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","pixel-art-scene","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.atlasTexture)this.gl.deleteTexture(this.atlasTexture);if(this.program)this.gl.deleteProgram(this.program);}}
   }
   window.CompanyOffice3D={create:(root,callbacks)=>new Renderer(root,callbacks)};
 })();

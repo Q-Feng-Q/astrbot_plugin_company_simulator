@@ -1383,7 +1383,8 @@ import { createCustomTour } from "./custom-tour.js";
           $("chairmanTourProgress").hidden=false;
           $("chairmanDriveHint").hidden=false;
           $("resetCamera").hidden=false;
-          $("renderMode").textContent="WEBGL 3D";
+          $("renderMode").textContent="像素风 3D";
+          $("renderMode").nextElementSibling.textContent="PIXEL OFFICE";
         } catch(error) { console.warn("WebGL office fallback:",error); toast("未检测到可用的 3D 图形环境，已启用兼容办公室场景"); }
       }
     }

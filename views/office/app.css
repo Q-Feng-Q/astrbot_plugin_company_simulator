@@ -242,6 +242,7 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 
 /* The office is a real WebGL scene; DOM art remains as a no-WebGL fallback. */
 .office-webgl { position:absolute;inset:0;z-index:3;width:100%;height:100%;display:block;cursor:grab;touch-action:none;outline:none; }
+.office-scene.pixel-art-scene > .office-webgl { image-rendering:pixelated; }
 .office-webgl:active { cursor:grabbing; }
 .office-webgl:focus-visible { outline:3px solid var(--accent);outline-offset:-4px; }
 .office-scene.has-webgl > .room,.office-scene.has-webgl > .desk-layer,.office-scene.has-webgl > .employee-layer,.office-scene.has-webgl > .scene-skyline { display:none!important; }
