@@ -14,6 +14,27 @@ import { createCustomTour } from "./custom-tour.js";
     celebrate:{icon:"🎉",title:"团队庆祝",detail:"全员集合，撒一场彩屑",duration:5600},
     photo:{icon:"📸",title:"集体合照",detail:"大家排好队，留下纪念",duration:5200},
     stretch:{icon:"🙆",title:"工位拉伸",detail:"忙里偷闲，一起活动肩颈",duration:4300},
+    sit:{icon:"🪑",title:"坐回工位",detail:"同事走回座位，坐好继续工作",duration:4800},
+    lunch:{icon:"🍱",title:"去食堂吃饭",detail:"同事去食堂找座位，一起享用午餐",duration:7200},
+    snack:{icon:"🍰",title:"茶歇吃点心",detail:"同事到茶水间坐下吃点心",duration:6200},
+    nod:{icon:"🙂",title:"点头回应",detail:"同事转向你，点头打个招呼",duration:3500},
+    clap:{icon:"👏",title:"鼓掌加油",detail:"大家一起给团队鼓鼓掌",duration:4200},
+    type:{icon:"⌨️",title:"认真打字",detail:"同事回到电脑前敲键盘",duration:5200},
+    phone:{icon:"📱",title:"看一眼手机",detail:"同事拿起手机查看消息",duration:4200},
+    read:{icon:"📖",title:"翻阅资料",detail:"同事坐在工位读一会儿资料",duration:5600},
+    wave_phone:{icon:"📞",title:"接听电话",detail:"同事拿起电话简短沟通",duration:5200},
+    water:{icon:"🚰",title:"接水喝水",detail:"同事到茶水间喝口水",duration:5200},
+    restroom:{icon:"🚶",title:"去洗手间",detail:"同事短暂离开工位再回来",duration:5000},
+    arrive:{icon:"👜",title:"到岗开工",detail:"同事走到工位，放下东西准备工作",duration:5200},
+    leave:{icon:"👋",title:"收拾下班",detail:"同事收好物品，挥手下班",duration:5200},
+    yawn:{icon:"🥱",title:"打个哈欠",detail:"忙了一阵，同事伸懒腰打哈欠",duration:4000},
+    nap:{icon:"😴",title:"午休小憩",detail:"同事在休息区闭眼休息一会儿",duration:6200},
+    wash:{icon:"🧼",title:"洗手整理",detail:"同事整理衣袖，洗手后返回",duration:4400},
+    think:{icon:"🤔",title:"停下想想",detail:"同事托腮思考，整理下一步思路",duration:4800},
+    plant:{icon:"🪴",title:"照料绿植",detail:"同事给办公室绿植浇浇水",duration:5200},
+    tidy:{icon:"🧹",title:"整理工位",detail:"同事收拾桌面和文件",duration:5200},
+    walk:{icon:"🚶",title:"走动活动",detail:"同事起身在办公室里走一走",duration:5200},
+    stretch:{icon:"🙆",title:"工位拉伸",detail:"忙里偷闲，活动肩颈和腰背",duration:4300},
     coffee:{icon:"🥤",title:"去拿咖啡",detail:"随机一位同事去茶水间取咖啡",duration:5000},
     brainstorm:{icon:"💡",title:"临时头脑风暴",detail:"大家到会议区交流灵感",duration:6800},
     handover:{icon:"📄",title:"双人交接文件",detail:"两位同事碰面交接一份文件",duration:5200}
@@ -205,6 +226,8 @@ import { createCustomTour } from "./custom-tour.js";
     if (!active.length) return toast("现在没有在岗同事可以参加", true, dialog);
     if (["chat","highfive","handover"].includes(key) && active.length < 2) return toast("这个互动至少需要两位在岗同事", true, dialog);
     if (interactionSession) return toast("上一场互动还没有结束，请稍等", true, dialog);
+    const destination={lunch:"cafeteria",snack:"tea-room"}[key];
+    if(destination){const target=sceneInfo(destination);if(!target?.id)return toast("当前公司没有可用的用餐场景",true,dialog);renderer3d?.stopChairmanTour();focusedFloor="";focusedScene="overview";if(renderer3d&&active[0]){renderer3d.setFollow(active[0].id);$("followEmployee").value=active[0].id;$("followSceneLabel").textContent="跟随 "+active[0].name+" 前往";}renderBuildingScenes();renderChairmanBoard();renderSceneNavigation();renderFocusCard();}
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return toast("设备已开启减少动态效果；办公室不会播放这段互动动画。", true, dialog);
     if (state.reduced_motion) return toast("工作策略中已开启减少动画，请在公司设置中允许动画后再安排互动。", true, dialog);
     if (renderer3d) {
@@ -214,8 +237,9 @@ import { createCustomTour } from "./custom-tour.js";
       scene.dataset.action = key; scene.classList.add("fallback-action");
       clearTimeout(actionTimer); actionTimer = setTimeout(() => { scene.classList.remove("fallback-action"); delete scene.dataset.action; }, action.duration);
     }
-    const participantCount = ["wave","celebrate","photo","stretch","brainstorm"].includes(key) ? active.length : Math.min(2,active.length);
-    interactionSession={key,title:action.title,icon:action.icon,startedAt:Date.now(),endsAt:Date.now()+action.duration,participants:active.slice(0,participantCount).map(person=>person.name)};
+    const participantCount = ["wave","celebrate","photo","stretch","brainstorm","sit","lunch","snack","clap"].includes(key) ? active.length : Math.min(2,active.length);
+    const travelTime=destination?Math.min(2600,action.duration*.38)*2:0;
+    interactionSession={key,title:action.title,icon:action.icon,startedAt:Date.now(),endsAt:Date.now()+action.duration+travelTime,participants:active.slice(0,participantCount).map(person=>person.name)};
     clearInterval(interactionTicker); interactionTicker=setInterval(()=>{renderInteractionStatus();if(interactionSession&&Date.now()>=interactionSession.endsAt)finishInteraction();},250);
     renderInteractionStatus();
     $("interactionDialog").close();

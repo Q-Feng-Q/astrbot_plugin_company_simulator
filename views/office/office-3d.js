@@ -1028,13 +1028,17 @@ import { ChairmanTour } from "./chairman-tour.js";
       if(!people.length)return false;
       const pair=["chat","highfive","handover"].includes(key),solo=key==="coffee";
       if(pair&&people.length<2)return false;
-      const definitions={wave:4200,chat:6500,highfive:5000,celebrate:5600,photo:5200,stretch:4300,coffee:5000,brainstorm:6800,handover:5200};
+      const definitions={wave:4200,chat:6500,highfive:5000,celebrate:5600,photo:5200,stretch:4300,coffee:5000,brainstorm:6800,handover:5200,sit:4800,lunch:7200,snack:6200,nod:3500,clap:4200,type:5200,phone:4200,wave_phone:5200,read:5600,water:5200,restroom:5000,arrive:5200,leave:5200,yawn:4000,nap:6200,wash:4400,think:4800,plant:5200,tidy:5200,walk:5200};
       if(!definitions[key])return false;
       const ids=(pair?people.slice(0,2):solo?[people[Math.floor(Math.random()*people.length)]]:people).map(e=>e.id),positions={};
-      const room={chat:"f1-lounge",handover:"f1-lounge",coffee:"f1-lounge",highfive:"f1-reception",
-        brainstorm:"f2-internal-meeting",celebrate:"f1-reception",photo:"f1-reception"}[key];
+      const room={chat:"f1-lounge",handover:"f1-lounge",coffee:"f1-lounge",water:"f1-lounge",snack:"f1-lounge",highfive:"f1-reception",
+        brainstorm:"f2-internal-meeting",celebrate:"f1-reception",photo:"f1-reception",lunch:"f1-cafeteria",restroom:"f1-bathroom",nap:"f1-lounge",plant:"f1-atrium",walk:"f1-atrium",wash:"f1-bathroom"}[key];
       if(room)ids.forEach((id,i)=>{positions[id]=this.roomSpot(room,i);});
-      this.action={key,ids,positions,started:performance.now(),duration:definitions[key]};
+      const origins=Object.fromEntries(ids.map(id=>[id,(this.positions[id]||this.destination(people.find(person=>person.id===id),people.findIndex(person=>person.id===id))).slice()]));
+      const paths=Object.fromEntries(ids.map(id=>[id,this.chairmanTravelPath(origins[id],positions[id])]));
+      if(ids.some(id=>!paths[id]))return false;
+      const travelDuration=Math.min(2600,definitions[key]*.38);
+      this.action={key,ids,positions,origins,paths,started:performance.now(),duration:definitions[key],travelDuration,returnStarted:0};
       this.request();return true;
     }
     update(state,theme={}) {
@@ -1268,7 +1272,12 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     render(now) {
       this.resize();const gl=this.gl,p=this.palette||{floor:[.9,.86,.8]};let action=this.action,actionProgress=0;
-      if(action){actionProgress=(now-action.started)/action.duration;if(actionProgress>=1){this.action=null;action=null;actionProgress=0;}}
+      if(action){
+        const elapsed=now-action.started,travel=action.travelDuration,returnDuration=travel;
+        if(elapsed>=action.duration&&!action.returnStarted)action.returnStarted=now;
+        if(action.returnStarted&&now-action.returnStarted>=returnDuration){this.action=null;action=null;actionProgress=0;}
+        else actionProgress=Math.min(1,elapsed/action.duration);
+      }
       const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
       this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);gl.uniform1i(this.loc.pixelArt,this.pixelArt?1:0);
@@ -1310,7 +1319,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       gl.uniform1i(this.loc.roofGlass,0);
       const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),contacts=empty(),t=this.motion?now/1000:0;this.hits=[];
       this.actorList().forEach((e,i)=>{
-        if(["off","away"].includes(e.status))return;const actionIndex=action?.ids.indexOf(e.id)??-1;let dest=this.destination(e,i);if(actionIndex>=0&&action.positions[e.id])dest=action.positions[e.id];const prev=this.positions[e.id]||(e.id==="chairman"?this.chairmanWalkPosition:null)||dest;
+        if(["off","away"].includes(e.status))return;const actionIndex=action?.ids.indexOf(e.id)??-1;let dest=this.destination(e,i);if(actionIndex>=0&&action.positions[e.id]){const outbound=action.paths[e.id]||[action.origins[e.id],action.positions[e.id]],returnPath=[...outbound].reverse(),returnProgress=action.returnStarted?clamp((now-action.returnStarted)/action.travelDuration,0,1):0,path=action.returnStarted?returnPath:outbound,progress=action.returnStarted?returnProgress:Math.min(1,Math.max(0,(now-action.started)/action.travelDuration)),lengths=path.slice(1).map((point,j)=>Math.hypot(...sub(point,path[j]))),total=lengths.reduce((sum,n)=>sum+n,0);let distance=total*progress;dest=path[path.length-1];for(let segment=0;segment<lengths.length;segment++){if(distance<=lengths[segment]){const ratio=lengths[segment]?distance/lengths[segment]:1;dest=add(path[segment],mul(sub(path[segment+1],path[segment]),ratio));break;}distance-=lengths[segment];}}const prev=this.positions[e.id]||(e.id==="chairman"?this.chairmanWalkPosition:null)||dest;
         const isChairman=e.id==="chairman";
         const tour=isChairman?this.chairmanTour:null;
         const trip=tour?tour.advance(dt,this.motion):isChairman?this.chairmanTripPosition(e,prev,this.chairmanWalkPosition||dest,now):{position:dest,walking:false};
@@ -1359,7 +1368,8 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.material("fabric",()=>{
           for(const side of [-1,1]){
             const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
-            const hip=[side*.09,.825,.005], knee=[side*.097,.454,step*.46-.053-lift*.35], ankle=[side*.103,.081+lift,step];
+            const seated=actionIndex>=0&&["sit","lunch","snack","read","phone","type","think","nap"].includes(action?.key);
+            const hip=[side*.09,seated?.55:.825,.005], knee=seated?[side*.097,.47,-.23]:[side*.097,.454,step*.46-.053-lift*.35], ankle=seated?[side*.103,.075,-.32]:[side*.103,.081+lift,step];
             this.cylinder(arms,hip,knee,.074,trousers,8);
             this.sphere(arms,...knee,.063,.063,.064,trousers,8,5);
             this.cylinder(arms,knee,ankle,.052,trousers,8);
@@ -1380,6 +1390,21 @@ import { ChairmanTour } from "./chairman-tour.js";
             if(e.status==="meeting"&&side===1)hand=[.32,1.24+wave*2,-.13];
             if(e.status==="thinking")hand=[side*.20,1.075+typing,-.31];
             if(e.status==="break"&&side===1)hand=[.24,1.13+wave,-.2];
+            const seated=actionIndex>=0&&["sit","lunch","snack","read","phone","type","think","nap"].includes(action?.key);
+            if(seated)hand=[side*.19,action?.key==="sit"?1.04:1.08+Math.sin(t*3+i)*.025,-.32];
+            if(actionIndex>=0&&action?.key==="phone"&&side===1)hand=[.27,1.39+Math.sin(t*3+i)*.025,-.19];
+            if(actionIndex>=0&&action?.key==="wave_phone"&&side===1)hand=[.29,1.42+Math.sin(t*4+i)*.025,-.17];
+            if(actionIndex>=0&&action?.key==="read")hand=[side*.18,1.13+Math.sin(t*2+i)*.018,-.35];
+            if(actionIndex>=0&&action?.key==="type")hand=[side*.20,1.07+Math.sin(t*18+i)*.025,-.34];
+            if(actionIndex>=0&&action?.key==="think")hand=side===1?[.16,1.37,-.22]:[-.18,1.10,-.3];
+            if(actionIndex>=0&&action?.key==="nap")hand=[side*.18,.98,-.28];
+            if(actionIndex>=0&&action?.key==="water"&&side===1)hand=[.24,1.34+Math.sin(t*2+i)*.02,-.20];
+            if(actionIndex>=0&&action?.key==="yawn"&&side===1)hand=[.17,1.44+Math.sin(t*3+i)*.04,-.12];
+            if(actionIndex>=0&&action?.key==="plant"&&side===1)hand=[.34,.91+Math.sin(t*2+i)*.035,-.18];
+            if(actionIndex>=0&&action?.key==="tidy")hand=[side*.25,1.02+Math.sin(t*4+i)*.035,-.30];
+            if(actionIndex>=0&&action?.key==="wash")hand=[side*.17,1.07+Math.sin(t*5+i)*.035,-.29];
+            if(actionIndex>=0&&action?.key==="clap")hand=[side*(.28-.12*Math.max(0,Math.sin(t*9+i))),1.30,-.25];
+            if(actionIndex>=0&&action?.key==="nod")hand=[side*.15,.99,-.12];
             if(e.status==="idle"&&!chairman)hand=[side*.20,1.038+wave*.2,-.29];
             if(chairman&&this.motion&&this.state.chairman?.speech&&side===1)hand=[.29,1.07+wave,-.26+.024*Math.sin(t*5)];
             if(actionIndex>=0){
@@ -1403,6 +1428,7 @@ import { ChairmanTour } from "./chairman-tour.js";
           });
           if(chairman)this.cylinder(arms,wrist,hand,.035,[.83,.84,.8],8);
           this.material("skin",()=>this.sphere(arms,...hand,.037,.047,.035,skin,8,5));
+          if(actionIndex>=0&&["lunch","snack"].includes(action?.key)){const dish=action.key==="lunch"?[.73,.28,.13]:[.91,.66,.32];this.box(arms,hand[0],hand[1]-.07,hand[2]-.09,.24,.045,.17,dish);this.box(arms,hand[0]+.055,hand[1]-.039,hand[2]-.09,.055,.016,.045,[.57,.72,.32]);}
           if(!onFoot&&side===1&&(e.status==="break"||(actionIndex>=0&&action?.key==="coffee")))this.cylinder(arms,[hand[0],hand[1]-.01,hand[2]-.03],[hand[0],hand[1]+.105,hand[2]-.03],.042,this.palette.surface,9);
         }
         const cy=Math.cos(yaw),sy=Math.sin(yaw);
