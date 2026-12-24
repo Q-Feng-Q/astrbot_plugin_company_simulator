@@ -1032,7 +1032,7 @@ import { ChairmanTour } from "./chairman-tour.js";
       if(!definitions[key])return false;
       const ids=(pair?people.slice(0,2):solo?[people[Math.floor(Math.random()*people.length)]]:people).map(e=>e.id),positions={};
       const room={chat:"f1-lounge",handover:"f1-lounge",coffee:"f1-lounge",water:"f1-lounge",snack:"f1-lounge",highfive:"f1-reception",
-        brainstorm:"f2-internal-meeting",celebrate:"f1-reception",photo:"f1-reception",lunch:"f1-cafeteria",restroom:"f1-bathroom",nap:"f1-lounge",plant:"f1-atrium",walk:"f1-atrium",wash:"f1-bathroom"}[key];
+        brainstorm:"f2-internal-meeting",celebrate:"f1-reception",photo:"f1-reception",lunch:"f1-cafeteria",restroom:"f1-bathroom",nap:"f1-lounge",plant:"f1-atrium",walk:"f1-atrium",wash:"f1-bathroom",arrive:"f1-reception",leave:"f1-reception"}[key];
       if(room)ids.forEach((id,i)=>{positions[id]=this.roomSpot(room,i);});
       const origins=Object.fromEntries(ids.map(id=>[id,(this.positions[id]||this.destination(people.find(person=>person.id===id),people.findIndex(person=>person.id===id))).slice()]));
       const paths=Object.fromEntries(ids.map(id=>[id,this.chairmanTravelPath(origins[id],positions[id])]));
@@ -1386,6 +1386,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         for(const side of [-1,1]){
           const shoulder=[side*.207,1.225,0], elbow=[side*.245,1.005,-stride*side*.32];
           let hand=[side*.244,.786,-.021-stride*side*.65];
+          if(onFoot&&actionIndex>=0&&side===1&&Math.sin(t*7+i)>0.72)hand=[.34,1.38+Math.sin(t*6+i)*.06,-.10];
           if(!onFoot){
             if(e.status==="meeting"&&side===1)hand=[.32,1.24+wave*2,-.13];
             if(e.status==="thinking")hand=[side*.20,1.075+typing,-.31];
@@ -1403,6 +1404,10 @@ import { ChairmanTour } from "./chairman-tour.js";
             if(actionIndex>=0&&action?.key==="plant"&&side===1)hand=[.34,.91+Math.sin(t*2+i)*.035,-.18];
             if(actionIndex>=0&&action?.key==="tidy")hand=[side*.25,1.02+Math.sin(t*4+i)*.035,-.30];
             if(actionIndex>=0&&action?.key==="wash")hand=[side*.17,1.07+Math.sin(t*5+i)*.035,-.29];
+            if(actionIndex>=0&&action?.key==="arrive")hand=[side*.24,1.04+Math.sin(t*4+i)*.025,-.20];
+            if(actionIndex>=0&&action?.key==="leave")hand=[side===1?.34:-.20,side===1?1.42:1.02,-.12];
+            if(actionIndex>=0&&action?.key==="walk")hand=[side*.23,.91+Math.sin(t*4+i)*.045,-.12];
+            if(actionIndex>=0&&action?.key==="yawn"&&side===-1)hand=[-.16,1.40+Math.sin(t*3+i)*.035,-.12];
             if(actionIndex>=0&&action?.key==="clap")hand=[side*(.28-.12*Math.max(0,Math.sin(t*9+i))),1.30,-.25];
             if(actionIndex>=0&&action?.key==="nod")hand=[side*.15,.99,-.12];
             if(e.status==="idle"&&!chairman)hand=[side*.20,1.038+wave*.2,-.29];

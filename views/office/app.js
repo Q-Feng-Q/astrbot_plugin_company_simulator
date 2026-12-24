@@ -226,7 +226,7 @@ import { createCustomTour } from "./custom-tour.js";
     if (!active.length) return toast("现在没有在岗同事可以参加", true, dialog);
     if (["chat","highfive","handover"].includes(key) && active.length < 2) return toast("这个互动至少需要两位在岗同事", true, dialog);
     if (interactionSession) return toast("上一场互动还没有结束，请稍等", true, dialog);
-    const destination={lunch:"cafeteria",snack:"tea-room"}[key];
+    const destination={lunch:"cafeteria",snack:"tea-room",coffee:"tea-room",water:"tea-room",chat:"tea-room",nap:"manager-lounge",restroom:"restroom",wash:"restroom",brainstorm:"internal-meeting",handover:"internal-meeting",plant:"atrium",walk:"atrium",highfive:"reception",celebrate:"reception",photo:"reception",arrive:"reception",leave:"reception"}[key];
     if(destination){const target=sceneInfo(destination);if(!target?.id)return toast("当前公司没有可用的用餐场景",true,dialog);renderer3d?.stopChairmanTour();focusedFloor="";focusedScene="overview";if(renderer3d&&active[0]){renderer3d.setFollow(active[0].id);$("followEmployee").value=active[0].id;$("followSceneLabel").textContent="跟随 "+active[0].name+" 前往";}renderBuildingScenes();renderChairmanBoard();renderSceneNavigation();renderFocusCard();}
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return toast("设备已开启减少动态效果；办公室不会播放这段互动动画。", true, dialog);
     if (state.reduced_motion) return toast("工作策略中已开启减少动画，请在公司设置中允许动画后再安排互动。", true, dialog);
@@ -237,7 +237,7 @@ import { createCustomTour } from "./custom-tour.js";
       scene.dataset.action = key; scene.classList.add("fallback-action");
       clearTimeout(actionTimer); actionTimer = setTimeout(() => { scene.classList.remove("fallback-action"); delete scene.dataset.action; }, action.duration);
     }
-    const participantCount = ["wave","celebrate","photo","stretch","brainstorm","sit","lunch","snack","clap"].includes(key) ? active.length : Math.min(2,active.length);
+    const participantCount = ["wave","celebrate","photo","stretch","brainstorm","sit","lunch","snack","clap","walk","arrive","leave","plant","tidy","wash"].includes(key) ? active.length : Math.min(2,active.length);
     const travelTime=destination?Math.min(2600,action.duration*.38)*2:0;
     interactionSession={key,title:action.title,icon:action.icon,startedAt:Date.now(),endsAt:Date.now()+action.duration+travelTime,participants:active.slice(0,participantCount).map(person=>person.name)};
     clearInterval(interactionTicker); interactionTicker=setInterval(()=>{renderInteractionStatus();if(interactionSession&&Date.now()>=interactionSession.endsAt)finishInteraction();},250);
