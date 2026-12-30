@@ -81,6 +81,23 @@
 #tab-overview .quick-action { min-height:42px }
 #tab-overview .control-deck :is(button,select,input):focus-visible { outline-offset:1px;outline-width:2px }
 #tab-overview .office-scene .world-label.person { font-size:12px;cursor:pointer }
+#tab-overview .world-label { touch-action:none;user-select:none }
+#tab-overview .world-label.zone {
+  pointer-events:auto;cursor:pointer;opacity:1;color:var(--ink);font-size:12px;letter-spacing:0;
+  border:1px solid var(--line);border-radius:8px;padding:5px 8px;
+  background:color-mix(in srgb,var(--surface),transparent 9%);box-shadow:0 3px 10px #241b1315;
+}
+#tab-overview .world-label.zone:hover { border-color:var(--accent);background:var(--accent-soft) }
+#tab-overview .world-label.person[data-status="idle"] { color:var(--ink) }
+#tab-overview .office-scene .world-label.person.actor-marker {
+  width:22px;height:22px;display:grid;place-items:center;line-height:1;font-size:11px;
+  border-radius:50%;border:1px solid var(--strong-accent);padding:0;color:var(--strong-accent)
+}
+#tab-overview .world-label.person.actor-marker::before { display:none }
+#tab-overview .scene-event.visible { max-width:min(65%,420px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none }
+@media(max-width:730px) {
+  #tab-overview .world-label.zone { font-size:11px;padding:5px }
+}
 #tab-overview .office-scene .world-label.person { transition:border-color .16s,box-shadow .16s;max-width:min(168px,80%);overflow:visible }
 #tab-overview .office-scene .world-label.person[data-speaking=true] { z-index:4 }
 #tab-overview .office-scene .world-label.person[data-speaking=true]::after {
@@ -89,6 +106,57 @@
   border:1px solid var(--line);border-radius:12px 12px 12px 3px;font-size:12px;font-weight:500;box-shadow:0 4px 16px #0002;
 }
 
+/* Camera gestures and floor inset */
+#directorBar button,#focusMode,.office-scene :is(.map-zoom,.camera-tools,#floorInset) { touch-action:manipulation }
+.office-scene.has-webgl .office-webgl { touch-action:none;cursor:grab;user-select:none }
+.office-scene.has-webgl .office-webgl[data-gesture] { cursor:grabbing }
+.office-scene.has-webgl .office-webgl[data-gesture=rotate] { cursor:move }
+.office-scene.has-webgl .office-webgl[data-gesture=blocked] { cursor:not-allowed }
+#placementWarning {
+  position:absolute;z-index:10;bottom:15px;left:50%;transform:translateX(-50%);pointer-events:none;
+  background:#772f20;color:#fff;padding:9px 14px;font-size:13px;border-radius:10px;width:max-content;
+  max-width:94%;box-shadow:0 4px 12px #0002;text-align:center
+}
+.office-scene .map-zoom,.office-scene:not(.has-webgl) #floorInset { display:none }
+.office-scene.has-webgl .map-zoom,.office-scene #floorInset {
+  position:absolute;z-index:7;display:grid;gap:2px;background:color-mix(in srgb,var(--surface),transparent 6%);
+  border:1px solid var(--line);border-radius:13px;box-shadow:0 6px 22px #22190f18;backdrop-filter:blur(10px);padding:4px;
+}
+.office-scene .map-zoom { right:14px;top:50%;transform:translateY(-45%) }
+.office-scene .map-zoom button,.office-scene #floorInset button { background:transparent;border:0;color:var(--ink);border-radius:8px }
+.map-zoom button { width:34px;height:34px;font-size:21px;display:grid;place-items:center;padding:0 }
+#northNeedle { width:23px;height:23px }
+.map-zoom button:hover,#floorInset button:hover { background:var(--accent-soft) }
+#tab-overview .office-scene.has-webgl .camera-tools button { min-height:33px;font-size:12px;font-weight:650 }
+#tab-overview .office-scene.has-webgl #mapHelp { min-width:30px;font-size:16px }
+#floorInset { left:14px;bottom:14px;overflow:hidden }
+#floorInset button { padding:6px 8px;min-height:30px;font-size:12px;font-weight:650 }
+#floorInset svg { width:156px;max-height:120px;cursor:pointer }
+#floorInset :is(text,circle,.inset-viewport,.inset-arrow) { pointer-events:none }
+#floorInset rect { fill:var(--soft-fill);stroke:var(--subtle-ink);stroke-width:.22 }
+#floorInset rect:hover { fill:var(--accent-soft);stroke:var(--accent);stroke-width:.5 }
+#floorInset text { font-size:2.14px;fill:var(--ink);font-weight:650 }
+#floorInset .inset-viewport { fill:#508ec226;stroke:#5689b9;stroke-width:.5 }
+#floorInset .inset-arrow { fill:#42647e;stroke:white;stroke-width:.28 }
+#floorInset circle { stroke:white;stroke-width:.22 }
+.map-help-grid { display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px 16px;font-size:14px;line-height:1.55 }
+.map-help-grid dt { font-weight:700 }
+.map-help-grid dd { margin:0;color:var(--subtle-ink) }
+#mapHelpClose { margin-top:12px;width:100% }
+.office-scene.first-person-3d .map-zoom button:is([data-camera=north],[data-camera=tilt]) { display:none }
+.hud-collapsed .office-scene #floorInset { display:none }
+@container (max-width:720px) {
+  .office-scene.has-webgl .map-zoom { right:8px;top:auto;bottom:8px;transform:none;grid-auto-flow:column }
+  .office-scene.has-webgl > .scene-time { display:none }
+  .office-scene.has-webgl .chairman-board { bottom:60px }
+  .office-scene.has-webgl .chairman-board-grid div { display:flex;justify-content:space-evenly;align-items:center }
+  .office-scene.has-webgl .chairman-board-grid strong { font-size:11px }
+  .office-scene.has-webgl:has(#floorInset button[aria-expanded=true]) .chairman-board { display:none }
+  .office-scene .map-zoom button { width:34px;height:34px }
+  .office-scene .map-zoom button[data-camera=tilt] { display:none }
+  #floorInset { bottom:8px;left:8px }
+  #floorInset svg { width:min(150px,51cqw) }
+}
 /* Employee forms and recruitment */
 #employeeDialog,#npcDialog,#interactionDialog { width:min(640px,calc(100vw - 24px));max-height:90dvh;overflow:auto;overscroll-behavior:contain }
 #employeeForm,#npcChoices,.interaction-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px }
@@ -128,7 +196,7 @@
 }
 @media(max-width:900px) {
   #tab-overview .control-deck { overflow:visible }
-  #tab-overview .office-scene.has-webgl { min-height:255px;height:clamp(255px,43dvh,530px);aspect-ratio:auto }
+  body:not(.hud-collapsed) #tab-overview .office-scene.has-webgl { min-height:255px;height:clamp(255px,43dvh,530px);aspect-ratio:auto }
   #directorBar .campus-nav { grid-template-columns:minmax(0,1fr) minmax(115px,24%) }
   #directorBar .campus-floors { grid-template-columns:repeat(6,minmax(0,1fr)) }
   #directorBar #campusFloors button { min-width:0;padding:4px 2px;min-height:36px;white-space:normal }

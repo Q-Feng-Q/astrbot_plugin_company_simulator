@@ -6,6 +6,7 @@ import { ChairmanTour } from "./chairman-tour.js";
 import { availableForAction, interactions } from "./office-actions.js";
 import { EmployeeMotion, workstation } from "./employee-motion.js";
 import { poseArms, headMotion } from "./employee-poses.js";
+import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-navigation.js";
 (() => {
   "use strict";
     const color=(hex,fallback="#ffffff")=>{const m=/^#([0-9a-f]{6})/i.exec(hex||fallback)||/^#([0-9a-f]{6})/i.exec(fallback);return [0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)/255);};
@@ -20,24 +21,24 @@ import { poseArms, headMotion } from "./employee-poses.js";
   const materialAtlasUrl=new URL("./materials/material-atlas.jpg",import.meta.url).href;
   const MATERIAL={auto:0,wood:1,stone:2,concrete:3,fabric:4,glass:5,metal:6,foliage:7,shadow:8,screen:9,
     planks:10,pavers:11,carpet:12,plaster:13,wainscot:14,veneer:15,acoustic:16,
-    leather:17,skin:18,hair:19,sky:20};
+    leather:17,skin:18,hair:19,sky:20,canopy:21};
   const empty = () => ({p:[], n:[], c:[]});
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
   const statuses = {idle:"在岗",thinking:"思考中",meeting:"会议中",break:"休息中",patrol:"巡查中"};
   // 场景目录与后端保持稳定的 scene id，旧版 open/meeting/lounge 仍然兼容。
   const sceneCatalog = [
-    ["f2-open","2F / 团队办公室 A","open"], ["f2-team-b","2F / 团队办公室 B"], ["f1-meeting","1F / 会议室","meeting"],
-    ["f1-lounge","1F / 茶水间","lounge"], ["f1-bathroom","1F / 卫生间","bathroom"],
+    ["f2-open","2F / 团队办公室 A","open"], ["f2-team-b","2F / 团队办公室 B"], ["f1-meeting","1F / 访客会议室","meeting"],
+    ["f1-lounge","1F / 茶水间","lounge"], ["f1-bathroom","1F / 一楼卫生间","bathroom"],
     ["f1-cafeteria","1F / 食堂","cafeteria"], ["f2-manager-a","2F / 主管办公室 A","manager-a"],
-    ["f2-manager-b","2F / 主管办公室 B","manager-b"], ["f2-team-c","2F / 团队办公室 C"], ["f2-manager-lounge","2F / 管理层休息区","manager-lounge"],
-    ["f3-chairman","3F / 董事长办公室","chairman"], ["f2-team-d","2F / 团队办公室 D"], ["f3-executive-lounge","3F / 董事会客厅","executive-lounge"],
-    ["f3-archive-room","3F / 公司档案室","archive-room"],
+    ["f2-manager-b","2F / 主管办公室 B","manager-b"], ["f2-team-c","2F / 团队办公室 C"], ["f2-manager-lounge","2F / 员工休息区","manager-lounge"],
+    ["f3-chairman","3F / 董事长套间","chairman"], ["f2-team-d","2F / 团队办公室 D"], ["f3-executive-lounge","3F / 董事会客厅","executive-lounge"],
+    ["f3-archive-room","3F / 档案室","archive-room"],
     ["outdoor-parking","室外 / 停车区","parking"],
-    ["f1-reception","1F / 前台接待"],["f1-security","1F / 保安室"],["f1-delivery","1F / 快递收发"],
-    ["f2-hr","2F / 人事财务"],["f2-internal-meeting","2F / 内部会议室"],["f2-utility","2F / 打印设备间"],
-    ["f3-secretary","3F / 秘书等候"],["f3-executive-meeting","3F / 董事会议室"],["f3-terrace","3F / 退台花园"],
-    ["f1-atrium","1F / 中庭"],["f2-bathroom","2F / 卫生间"],["f3-bathroom","3F / 卫生间"],["roof-garden","屋顶 / 天台花园"]
+    ["f1-reception","1F / 主入口及前台"],["f1-security","1F / 保安室"],["f1-delivery","1F / 收发与后勤区"],
+    ["f2-hr","2F / 人事与财务室"],["f2-internal-meeting","2F / 内部小会议室"],["f2-utility","2F / 打印与设备间"],
+    ["f3-secretary","3F / 秘书与等候区"],["f3-executive-meeting","3F / 高管会议室"],["f3-terrace","3F / 三楼退台花园"],
+    ["f1-atrium","1F / 中庭大厅"],["f2-bathroom","2F / 二楼卫生间"],["f3-bathroom","3F / 三楼卫生间"],["roof-garden","屋顶 / 屋顶天台"]
   ];
   const persistedSceneToView = {
     open:"f2-open", "public-office":"f2-open", "f2-open":"f2-open", "f1-open":"f2-open", "f1-team-b":"f2-team-b", "f3-team-d":"f2-team-d",
@@ -118,9 +119,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
     constructor(root, callbacks={}) {
       this.root=root;this.callbacks=callbacks;this.positions={};this.people=new Map();this.labels=new Map();this.meshes=[];this.pointers=new Map();this.pixelArt=true;
       this.employeeMotion=new EmployeeMotion(this);
-      this.theta=.48;this.phi=.58;this.zoom=1;this.firstPerson=false;this.firstPersonYaw=0;this.firstPersonPitch=0;this.firstPersonFov=66;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
+      this.map=new OfficeMap(this);
+      this.theta=.48;this.phi=.58;this.firstPerson=false;this.firstPersonYaw=0;this.firstPersonPitch=0;this.firstPersonFov=66;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
       this.canvas=document.createElement("canvas");this.canvas.className="office-webgl";this.canvas.tabIndex=0;
-      this.canvas.setAttribute("aria-label","3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。");
+      this.canvas.setAttribute("aria-label","3D 公司地图。拖动平移，滚轮缩放，右键或 Shift 拖动旋转和俯仰，双击放大，方向键平移，Home 适配。装修时可拖动工位。");
       this.canvas.setAttribute("role","img");
       this.labelLayer=document.createElement("div");this.labelLayer.className="world-labels";
       this.abort=new AbortController();
@@ -130,6 +132,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         this.gl=this.canvas.getContext("webgl",{alpha:false,antialias:true,powerPreference:"low-power"});
         if(!this.gl)throw Error("WebGL unavailable");
         this.initGL();this.bind();
+        this.inset=new FloorInset(this,sceneCatalog);
         this.resizeObserver=new ResizeObserver(()=>this.request());this.resizeObserver.observe(root);
         this.intersection=new IntersectionObserver(entries=>{this.visible=entries[0].isIntersecting;this.request();});this.intersection.observe(root);
         root.classList.add("has-webgl","pixel-art-scene");this.request();
@@ -151,6 +154,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         uniform vec3 uOffset;
         uniform float uYaw;
         uniform vec3 uHead;
+        uniform bool uCutCanopy;
         varying vec4 vC;
         varying vec3 vN,vWorld,vLocal;
         vec3 rotateY(vec3 v){float c=cos(uYaw),s=sin(uYaw);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
@@ -169,6 +173,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
             n.yz=pitch*n.yz;n.xz=turn*n.xz;
           }
           vLocal=aP;vWorld=rotateY(p)+uOffset;vN=rotateY(n);vC=aC;gl_Position=uM*vec4(vWorld,1.0);
+          if(aC.a>20.5){
+            vC.a=1.0;
+            if(uCutCanopy)gl_Position=vec4(2.,2.,2.,1.);
+          }
         }
       `;
       const fragment=`
@@ -182,7 +190,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         uniform vec3 uEye;
         uniform float uLight;
         uniform bool uAtriumMask,uRoofGlass;
-        uniform vec4 uAtrium;
+        uniform vec4 uAtrium,uFollow;
         uniform sampler2D uMaterialAtlas;
         uniform bool uMaterialReady;
         uniform bool uPixelArt;
@@ -199,6 +207,19 @@ import { poseArms, headMotion } from "./employee-poses.js";
         void main(){
           bool within=vWorld.x>uAtrium.x&&vWorld.x<uAtrium.y&&vWorld.z>uAtrium.z&&vWorld.z<uAtrium.w;
           if(uAtriumMask&&!within)discard;
+          // A foreground pillar or partition can hide a followed actor. Only
+          // screen out the fragment of scenery between the camera and the actor.
+          if(uFollow.w>0.0 && vWorld.y>uFollow.y-.88){
+            vec3 axis=uFollow.xyz-uEye;
+            float len=max(.001,length(axis));
+            vec3 ray=axis/len;
+            float along=dot(vWorld-uEye,ray);
+            if(along<len-.64 && along>0.0){
+              float radius=.2+.52*along/len;
+              float d=length(vWorld-(uEye+along*ray))/radius;
+              if(d<1.0 && (d<.68||mod(floor(gl_FragCoord.x)+floor(gl_FragCoord.y),2.0)<.5))discard;
+            }
+          }
           float material=vC.a;
           if(material>19.5){
             vec3 ray=normalize(vLocal);
@@ -405,6 +426,8 @@ import { poseArms, headMotion } from "./employee-poses.js";
       } finally {shaders.forEach(s=>gl.deleteShader(s));}
       this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass"),atlas:gl.getUniformLocation(this.program,"uMaterialAtlas"),atlasReady:gl.getUniformLocation(this.program,"uMaterialReady"),pixelArt:gl.getUniformLocation(this.program,"uPixelArt")};
       this.loc.head=gl.getUniformLocation(this.program,"uHead");
+      this.loc.follow=gl.getUniformLocation(this.program,"uFollow");
+      this.loc.cutCanopy=gl.getUniformLocation(this.program,"uCutCanopy");
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
@@ -467,8 +490,8 @@ import { poseArms, headMotion } from "./employee-poses.js";
     cylinder(arr,a,b,r,col,seg=8){
       if(this.pixelArt){
         const delta=sub(b,a),size=delta.map(Math.abs),major=size.indexOf(Math.max(...size));
-        const steps=Math.min(12,Math.max(1,Math.ceil(Math.max(...size.filter((_,i)=>i!==major))/Math.max(.08,1.5*r))));
-        const dims=size.map((v,i)=>i===major?v/steps:2*r);
+        const steps=Math.min(64,Math.max(1,Math.ceil(Math.max(...size.filter((_,i)=>i!==major))/Math.max(.08,1.5*r))));
+        const dims=size.map((v,i)=>i===major?v/steps+.001:Math.max(2*r,v/steps+.002));
         for(let i=0;i<steps;i++)this.box(arr,...add(a,mul(delta,(i+.5)/steps)),...dims,col);
         return;
       }
@@ -477,10 +500,13 @@ import { poseArms, headMotion } from "./employee-poses.js";
     seatPosition(seat, layout=this.previewLayout||this.state.layout) {
       return seatWorld(layout[seat],seat);
     }
-    walkable(x,z,y) {return campusWalkable(x,z,y,this.previewLayout||this.state?.layout,this.previewLayout?undefined:this.obstacles);}
+    // A dragged desk is a preview. Keep paths on the committed layout until the move is saved.
+    walkable(x,z,y) {return campusWalkable(x,z,y,this.state?.layout,this.obstacles);}
     stairFloor([x,y,z]) {
-      if(Math.abs(x-3)>.55||z<14.5||z>20.1)return null;
-      for(let i=0;i<FLOOR_Y.length-1;i++)if(y>FLOOR_Y[i]+.06&&y<FLOOR_Y[i+1]-.06)return i;
+      const stairs=Math.abs(x-STAIRS[0])<.78&&z>=campus.STAIR_TOP-.1&&z<=STAIRS[1]+.1;
+      const lift=Math.abs(x-LIFT[0])<.8&&Math.abs(z-LIFT[1])<.8;
+      if(!stairs&&!lift)return null;
+      for(let i=0;i<FLOOR_Y.length-1;i++)if(y>FLOOR_Y[i]+.005&&y<FLOOR_Y[i+1]-.005)return i;
       return null;
     }
     activeFloor() {
@@ -632,8 +658,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
       const chairman=person.id==="chairman";
       const skins=[[.91,.70,.55],[.68,.45,.33],[.83,.60,.43],[.57,.36,.28]];
       const hair=[[.12,.087,.073],[.18,.13,.09],[.09,.08,.08],[.23,.18,.14]];
-      return {chairman, skin:skins[index%skins.length],hair:hair[index%hair.length],
-        jacket:chairman?[.18,.22,.28]:mix(color(person.color,"#60758a"),[.42,.46,.5],.28),
+      const skin=skins[index%skins.length];
+      let jacket=chairman?[.18,.22,.28]:mix(color(person.color,"#60758a"),[.42,.46,.5],.28);
+      if(!chairman&&Math.hypot(...sub(jacket,skin))<.28)jacket=mix(jacket,[.15,.19,.25],.46);
+      return {chairman,skin,hair:hair[index%hair.length],jacket,
         trousers:chairman?[.14,.17,.21]:[.24,.27,.30]};
     }
     personMesh(person,index) {
@@ -643,6 +671,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         const white=[.98,.96,.90],ink=[.09,.10,.15];
         cube(0,1.055,0,.39,.56,.26,jacket);
         cube(0,.81,0,.40,.09,.27,trousers);
+        cube(0,1.31,.115,.22,.042,.046,white);
         cube(0,1.26,-.134,.16,.15,.014,white);
         cube(0,1.17,-.146,.06,.25,.018,chairman?[.78,.19,.14]:trousers);
         cube(0,1.54,0,.44,.43,.44,skin);
@@ -679,6 +708,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
       };
       this.material("fabric",()=>{
         this.sphere(a,0,.85,.015,.175,.14,.119,trousers,10,7);
+        this.cylinder(a,[0,1.32,.006],[0,1.36,.006],.076,[.91,.91,.87],12);
         profile([[.825,.17,.113,.008],[.85,.181,.122,.006],[1.01,.158,.108,.005],
           [1.16,.193,.126,.003],[1.24,.222,.119,.009],[1.285,.208,.094,.013],
           [1.33,.084,.07,.006],[1.335,.05,.05,0]],jacket);
@@ -747,9 +777,8 @@ import { poseArms, headMotion } from "./employee-poses.js";
     }
     sceneForPosition(pos) {
       const [x,y,z]=pos,floor=this.stairFloor(pos)??floorIndex(y);
-      for(const [id,{floor:f,rect:[x0,x1,z0,z1]}] of Object.entries(ROOM_PLAN)){
-        if(f===floor&&x>=x0&&x<=x1&&z>=z0&&z<=z1)return id;
-      }
+      const room=roomAt(floor,x,z);
+      if(room)return room;
       let best="f2-open",distance=Infinity;
       for(const [scene,point] of Object.entries(scenePoints)){
         if(ROOM_PLAN[scene].floor!==floor)continue;
@@ -757,6 +786,23 @@ import { poseArms, headMotion } from "./employee-poses.js";
         if(d<distance){distance=d;best=scene;}
       }
       return best;
+    }
+    locationAt(pos) {
+      const scene=this.sceneForPosition(pos),[x,y,z]=pos;
+      const transit=this.stairFloor(pos),floor=transit??floorIndex(y);
+      const [left,right,top,bottom]=ROOM_PLAN[scene].rect;
+      const area=transit!==null?(Math.abs(x-LIFT[0])<1?"电梯":"西楼梯"):
+        x<left||x>right||z<top||z>bottom?"走廊":"";
+      const level=["1F","2F","3F","屋顶"][floor];
+      const location=area?{area,level,label:level+(transit!==null?" ↔ "+["2F","3F","屋顶"][floor]:"")+" · "+area}:null;
+      return {scene,location};
+    }
+    reportFollow(pos) {
+      const {scene,location}=this.locationAt(pos);
+      const key=location?.label||scene;
+      if(key===this.followScene)return;
+      this.followScene=key;
+      this.callbacks.onFollowScene?.(scene,this.followId,location);
     }
     destination(person,index) {
       if(person.id==="chairman")return chairmanWorldPosition(person);
@@ -787,7 +833,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         "董事长第一人称。拖动视角，Q/E 左右转，R/F 抬头低头；WASD 或方向键走动。":
         this.chairmanDriving?
         "正在操控董事长。WASD 或方向键走动，Enter 发言，Esc 退出。":
-        "3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。";
+        "3D 公司地图。拖动平移，右键或 Shift 拖动旋转，滚轮或双指缩放。方向键平移，Home 适配。";
       this.canvas.setAttribute("aria-label",label);
     }
     setFirstPerson(enabled) {
@@ -836,16 +882,21 @@ import { poseArms, headMotion } from "./employee-poses.js";
       const dz=(-input[0]*sin+input[1]*cos)*distance/magnitude;
       const here=floorIndex(y), oldFlight=this.manualStair;
       if(!oldFlight&&FLOOR_Y.some(level=>Math.abs(level-y)<.01)&&Math.abs(x-3)<.72){
-        if(here<FLOOR_Y.length-1&&Math.abs(z-20)<.42&&dz<-.01)this.manualStair={floor:here,t:0};
-        else if(here>0&&Math.abs(z-14.6)<.42&&dz>.01)this.manualStair={floor:here-1,t:1};
+        if(here<FLOOR_Y.length-1&&Math.abs(z-STAIRS[1])<.34&&dz<-.01)this.manualStair={floor:here,t:0};
+        else if(here>0&&Math.abs(z-campus.STAIR_TOP)<.34&&dz>.01)this.manualStair={floor:here-1,t:1};
       }
       if(this.manualStair){
-        const flight=this.manualStair,t=clamp(flight.t-dz/5.4,0,1),floor=flight.floor;
+        const flight=this.manualStair,span=STAIRS[1]-campus.STAIR_TOP,t=clamp(flight.t-dz/span,0,1),floor=flight.floor;
         flight.t=t;
         if(t<.0001||t>.9999)this.manualStair=null;
-        return [3,FLOOR_Y[floor]+(FLOOR_Y[floor+1]-FLOOR_Y[floor])*t,20-5.4*t];
+        return [STAIRS[0],FLOOR_Y[floor]+(FLOOR_Y[floor+1]-FLOOR_Y[floor])*t,STAIRS[1]-span*t];
       }
-      const walkable=(nextX,nextZ)=>typeof this.walkable==="function"&&this.walkable(nextX,nextZ,y);
+      const walkable=(nextX,nextZ)=>this.walkable(nextX,nextZ,y)&&!this.state.employees.some(person=>{
+        const p=this.positions[person.id];
+        if(!p||Math.abs(p[1]-y)>.5||["off","away"].includes(person.status))return false;
+        const next=Math.hypot(p[0]-nextX,p[2]-nextZ);
+        return next<.63&&next<Math.hypot(p[0]-x,p[2]-z);
+      });
       // Resolve diagonal contact axis by axis so the avatar can slide along walls.
       const nextX=walkable(x+dx,z)?x+dx:x;
       return [nextX,y,walkable(nextX,z+dz)?z+dz:z];
@@ -862,6 +913,15 @@ import { poseArms, headMotion } from "./employee-poses.js";
       // Search a compact grid only when the direct segment meets a solid object.
       // Doorways are much wider than the grid spacing, and each step is checked.
       const spacing=.4, point=(x,z)=>[x*spacing,y,z*spacing];
+      // Routes to the canteen and meetings share most of the same corridors.
+      // Only cache exact grid points and half-steps. Pointer travel stays continuous.
+      this.pathSamples??=FLOOR_Y.map(()=>new Map());
+      const samples=this.pathSamples[floorIndex(y)];
+      const passable=(x,z)=>{
+        const key=x*512+z; // campus depth spans fewer than 512 half-steps
+        if(!samples.has(key))samples.set(key,this.walkable(x*spacing/2,z*spacing/2,y));
+        return samples.get(key);
+      };
       const candidates=origin=>{
         const x=Math.round(origin[0]/spacing),z=Math.round(origin[2]/spacing),result=[];
         for(let dx=-2;dx<=2;dx++) for(let dz=-2;dz<=2;dz++){
@@ -912,18 +972,21 @@ import { poseArms, headMotion } from "./employee-poses.js";
           }
           return simplified;
         }
-        const current=point(best.x,best.z);
         for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]){
           const x=best.x+dx,z=best.z+dz;
-          if(clear(current,point(x,z))) offer(x,z,best.cost+spacing,best);
+          if(passable(x*2,z*2)&&passable(best.x+x,best.z+z)) offer(x,z,best.cost+spacing,best);
         }
       }
       return null;
     }
-    chairmanTravelPath(from,to) {
+    chairmanTravelPath(from,to,lane=0) {
       if(typeof this.walkable!=="function") return [from,to];
       const sourceFloor=floorIndex(from[1]),targetFloor=floorIndex(to[1]);
-      const landed=[from[0],FLOOR_Y[sourceFloor],from[2]],prefix=Math.abs(from[1]-landed[1])>.01?[from]:[];
+      const landed=[from[0],FLOOR_Y[sourceFloor],from[2]],prefix=Math.abs(from[1]-landed[1])>.005?[from]:[];
+      // Redirecting a colleague halfway up a flight must first reach a landing.
+      if(prefix.length&&Math.abs(from[0]-STAIRS[0])<.8&&from[2]>=campus.STAIR_TOP&&from[2]<=STAIRS[1]){
+        landed[2]=from[1]>landed[1]?STAIRS[1]:campus.STAIR_TOP;
+      }
       if(sourceFloor===targetFloor){
         const path=this.chairmanFloorPath(landed,to);
         return path?[...prefix,...path]:null;
@@ -933,9 +996,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
         const inbound=this.chairmanFloorPath(landed,entry),outbound=this.chairmanFloorPath(exit,to);
         return inbound&&outbound?[...prefix,...inbound,...outbound]:null;
       };
-      const elevator=via(...LIFT);
+      const direction=sourceFloor<targetFloor?1:-1;
+      const elevator=via(LIFT[0]+direction*lane,LIFT[1]);
       if(Math.abs(sourceFloor-targetFloor)!==1)return elevator;
-      const stairs=sourceFloor<targetFloor?via(STAIRS[0],STAIRS[1],14.6):via(STAIRS[0],14.6,STAIRS[1]);
+      const stairs=sourceFloor<targetFloor?via(STAIRS[0]+lane,STAIRS[1],campus.STAIR_TOP):via(STAIRS[0]-lane,campus.STAIR_TOP,STAIRS[1]);
       if(!stairs||!elevator)return stairs||elevator;
       const length=points=>points.slice(1).reduce((n,p,i)=>n+Math.hypot(...sub(p,points[i])),0);
       return length(stairs)<=length(elevator)?stairs:elevator;
@@ -943,11 +1007,12 @@ import { poseArms, headMotion } from "./employee-poses.js";
     beginChairmanTour(preset) {
       const current=this.positions.chairman||this.chairmanWalkPosition;
       if(!current||this.editing||this.lost)return false;
-      const [x,y,z]=current,from=[x,FLOOR_Y[floorIndex(y)],z];
+      const from=current.slice();
       try{this.chairmanTour=new ChairmanTour(preset,from,(a,b)=>this.chairmanTravelPath(a,b));}
       catch(_){return false;}
       this.chairmanDriving=false;
       this.chairmanTripDone=true;this.actorTrips.delete("chairman");
+      this.manualStair=null;
       this.chairmanWalkPosition=from;
       this.reportChairmanTour();
       this.request();
@@ -965,9 +1030,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
       if(!this.chairmanTour)return;
       this.reportChairmanTour(result);
       if(this.chairmanWalkPosition){
-        // An interrupted elevator ride leaves the actor on the nearest landing.
-        const [x,y,z]=this.chairmanWalkPosition;
-        this.chairmanWalkPosition=[x,FLOOR_Y[floorIndex(y)],z];
+        // Do not leave the actor embedded in a stair flight after cancelling a tour.
+        const [x,y,z]=this.chairmanWalkPosition,ground=FLOOR_Y[floorIndex(y)];
+        const stairs=this.stairFloor(this.chairmanWalkPosition)!==null&&Math.abs(x-STAIRS[0])<.8;
+        this.chairmanWalkPosition=[x,ground,stairs?(y>ground?STAIRS[1]:campus.STAIR_TOP):z];
         this.positions.chairman=this.chairmanWalkPosition;
       }
       this.chairmanTour=null;
@@ -1010,8 +1076,8 @@ import { poseArms, headMotion } from "./employee-poses.js";
       for(let radius=0;radius<=5;radius++){
         for(let i=-radius;i<=radius;i++)for(let j=-radius;j<=radius;j++){
           if(Math.max(Math.abs(i),Math.abs(j))!==radius)continue;
-          const x=origin[0]+i*.63,z=origin[2]+j*.63;
-          if(this.walkable(x,z,origin[1]))spots.push([x,origin[1],z]);
+          const x=origin[0]+i*.76,z=origin[2]+j*.76;
+          if(this.walkable(x,z,origin[1])&&roomAt(floorIndex(origin[1]),x,z)===id)spots.push([x,origin[1],z]);
         }
         if(spots.length>index){this.roomSpots.set(key,spots[index]);return spots[index];}
       }
@@ -1022,11 +1088,13 @@ import { poseArms, headMotion } from "./employee-poses.js";
       const people=ids.map(id=>this.state.employees.find(e=>e.id===id));
       if(!people.length||people.some(p=>!p||!availableForAction(p)))return null;
       this.action=this.employeeMotion.start(key,people);
+      if(this.action)this.employeeMotion.assignPlaces(this.state.employees);
       this.request();
       return this.action;
     }
     stopAction() {
       this.action=null;
+      this.employeeMotion.assignPlaces(this.state.employees);
       this.request();
     }
     activityFor(id) {
@@ -1045,15 +1113,16 @@ import { poseArms, headMotion } from "./employee-poses.js";
       const layoutKey=JSON.stringify(state.layout);
       if(this.patrolLayout!==layoutKey){
         this.patrolLayout=layoutKey;this.roomSpots?.clear();
+        this.pathSamples=null;
         this.obstacles=campus.seatObstacles(state.layout);
         this.employeeMotion.reset();
       }
-      this.employeeMotion.sync(state.employees);
       this.state=state;this.theme=theme;const p=theme.palette||{};this.palette={};
       if(firstChairmanUpdate&&chairman) this.restoreChairmanPosition();
       for(const [k,hex] of Object.entries({wall:"#fffaf0",floor:"#e7d8bd",edge:"#81543c",desk:"#b47b56",plant:"#669578",lamp:"#f5ca68",window:"#c9e5df",accent:"#df916b",surface:"#fffdfa"}))this.palette[k]=color(p[k==="edge"?"desk_edge":k],hex);
       this.motion=!state.reduced_motion&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
       if(this.action&&(!this.motion||this.action.ids.some(id=>!state.employees.some(p=>p.id===id&&availableForAction(p)))))this.action=null;
+      this.employeeMotion.sync(state.employees);
       if(this.lost)return;
       this.rebuild();
       const actors=this.actorList();
@@ -1083,13 +1152,32 @@ import { poseArms, headMotion } from "./employee-poses.js";
     }
     syncLabels() {
       const wanted=new Set();
-      const label=(key,text,kind,click)=>{wanted.add(key);let el=this.labels.get(key);if(!el){el=document.createElement(kind==="zone"?"span":"button");el.className="world-label "+kind;el.dataset.worldId=key;this.labelLayer.append(el);this.labels.set(key,el);}el.textContent=text;el.onclick=click;return el;};
-      for(const [key,text] of sceneCatalog)label(key,text,"zone");
+      const label=(key,text,kind,click)=>{
+        wanted.add(key);
+        let el=this.labels.get(key);
+        if(!el){
+          el=document.createElement("button");
+          el.type="button";el.className="world-label "+kind;el.dataset.worldId=key;
+          this.labelLayer.append(el);this.labels.set(key,el);
+        }
+        if(el.textContent!==text)el.textContent=text;
+        // The map can be dragged even when the gesture starts on a room or person label.
+        el.onpointerdown=e=>this.pointerDown(e,null,click);
+        el.onclick=e=>{if(e.detail===0)click?.();};
+        return el;
+      };
+      for(const [key,text] of sceneCatalog){
+        const el=label(key,text.split("/").pop().trim(),"zone",()=>this.callbacks.onMapRoom?.(key));
+        el.title="进入"+text;
+        el.dataset.roomName=text.split("/").pop().trim();
+        el.setAttribute("aria-label",el.title);
+      }
       if(this.editing){for(const seat of Object.keys(this.state.layout)){const el=label(seat,seat.replace("desk-","工位 "),"seat",()=>this.callbacks.onSeat?.(seat));el.onpointerdown=e=>this.pointerDown(e,seat);el.onkeydown=e=>this.nudge(e,seat);}}
       else for(const e of this.actorList()){
         if(["off","away"].includes(e.status))continue;
         const el=label(e.id,e.name,"person",()=>this.callbacks.onEmployee?.(e.id));
-        el.dataset.status=e.status;el.dataset.name=e.name;el.title=e.current_task||e.title;
+        el.dataset.status=e.status;el.dataset.name=e.name;el.title=e.name+" · "+(e.current_task||e.title);
+        el.setAttribute("aria-label","跟拍"+e.name);
       }
       if(!this.editing)for(const [key,item] of Object.entries(objectHotspots)){const el=label(key,item.text,"object",()=>this.callbacks.onObject?.(key));el.title=item.text;el.setAttribute("aria-label",item.text);}
       for(const [key,el] of this.labels)if(!wanted.has(key)){el.remove();this.labels.delete(key);}
@@ -1216,37 +1304,38 @@ import { poseArms, headMotion } from "./employee-poses.js";
       const aspect=this.canvas.width/this.canvas.height;
       if(this.firstPerson){
         const pos=this.positions.chairman||chairmanWorldPosition(this.state.chairman);
-        const scene=this.sceneForPosition(pos);
-        if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,"chairman");}
+        this.reportFollow(pos);
         const [x,y,z]=pos,yaw=this.firstPersonYaw,pitch=this.firstPersonPitch,flat=Math.cos(pitch);
         this.cameraEye=[x,y+1.61,z];
         const forward=[-Math.sin(yaw)*flat,Math.sin(pitch),-Math.cos(yaw)*flat];
         return multiply(perspective(this.firstPersonFov*Math.PI/180,aspect,.065,160),lookAt(this.cameraEye,add(this.cameraEye,forward),[0,1,0]));
       }
-      let focus=sceneTargets[this.focusScene]||sceneTargets.overview;
-      if(this.followId){const pos=this.positions[this.followId];if(pos){focus=[pos[0],(pos[1]||0)+.68,pos[2]];const scene=this.sceneForPosition(pos);if(scene!==this.followScene){this.followScene=scene;this.callbacks.onFollowScene?.(scene,this.followId);}}}
-      const ease=this.motion?1-Math.exp(-Math.max(.016,(performance.now()-(this.lastCameraAt||performance.now()))/1000)*5):1;this.lastCameraAt=performance.now();this.target=this.target.map((v,i)=>v+(focus[i]-v)*ease);
-      const room=ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene],floorView=floorTargets[this.focusScene],tanHalfFov=Math.tan(21*Math.PI/180);
-      // Leave room for the near corners of the campus in narrow viewports.
-      let viewScale=Math.max(84,124/Math.max(.65,aspect));
-      if(this.followId)viewScale=Math.max(7,9/Math.max(.7,aspect));
-      else if(room){
-        const [x0,x1,z0,z1]=room.rect,w=x1-x0,d=z1-z0;
-        const cs=Math.abs(Math.cos(this.theta)),sn=Math.abs(Math.sin(this.theta));
-        const horizontal=(w*cs+d*sn)/(2*tanHalfFov*aspect);
-        const vertical=((w*sn+d*cs)*Math.sin(this.phi)+2.8)/(2*tanHalfFov);
-        viewScale=Math.max(13,horizontal*1.24,vertical*1.24);
-      }else if(floorView){
-        const [x0,x1,z0,z1]=floorView.bounds,w=x1-x0,d=z1-z0;
-        const cs=Math.abs(Math.cos(this.theta)),sn=Math.abs(Math.sin(this.theta));
-        const horizontal=(w*cs+d*sn)/(2*tanHalfFov*aspect);
-        const vertical=((w*sn+d*cs)*Math.sin(this.phi)+3.2)/(2*tanHalfFov);
-        viewScale=Math.max(22,horizontal*1.15,vertical*1.15);
+      let focus=this.map.center||sceneTargets[this.focusScene]||sceneTargets.overview;
+      if(this.followId){
+        const pos=this.positions[this.followId];
+        if(pos){focus=[pos[0],pos[1]+.78,pos[2]];this.reportFollow(pos);}
       }
-      this.radius=viewScale*this.zoom;
+      if(this.map.radius)this.radius=this.map.radius;
+      else if(this.followId)this.radius=Math.max(7,9/Math.max(.7,aspect))*.82;
+      else {
+        const key=[this.focusScene,this.theta,this.phi,this.width,this.height].join("/");
+        if(this.fit?.key!==key){
+          const room=ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene],floorView=floorTargets[this.focusScene];
+          const base=FLOOR_Y[(room||floorView)?.floor]||0;
+          const bounds=room?.rect||floorView?.bounds||[-14,52,-4,42];
+          this.fit={key,...fitBounds(this,bounds,base,room||floorView?base+3.2:15,focus,!room)};
+        }
+        this.radius=this.fit.radius;focus=this.fit.target;
+      }
+      const now=performance.now(),elapsed=Math.max(.016,(now-(this.lastCameraAt||now))/1000);
+      const ease=this.motion&&this.lastCameraAt&&!this.map.center?1-Math.exp(-elapsed*(this.followId?13:6)):1;
+      this.lastCameraAt=now;
+      this.target=this.target.map((v,i)=>v+(focus[i]-v)*ease);
+      if(!this.map.radius)this.fittedRange=this.radius;
+      this.map.reportArea();
       const r=this.radius,eye=[this.target[0]+r*Math.sin(this.theta)*Math.cos(this.phi),this.target[1]+r*Math.sin(this.phi),this.target[2]+r*Math.cos(this.theta)*Math.cos(this.phi)];
       this.cameraEye=eye;
-      return multiply(perspective(42*Math.PI/180,aspect,.1,320),lookAt(eye,this.target,[0,1,0]));
+      return multiply(perspective(42*Math.PI/180,aspect,.1,Math.max(320,r+96)),lookAt(eye,this.target,[0,1,0]));
     }
     resize() {
       const rect=this.root.getBoundingClientRect();this.width=rect.width;this.height=rect.height;
@@ -1273,48 +1362,12 @@ import { poseArms, headMotion } from "./employee-poses.js";
     }
     render(now) {
       this.resize();const gl=this.gl,p=this.palette||{floor:[.9,.86,.8]};let action=this.action,actionProgress=0;
-      if(action && now>=action.ends)this.action=action=null;
+      if(action && now>=action.ends){this.stopAction();action=null;}
       if(action)actionProgress=clamp((now-action.arrive)/action.duration,0,1);
       const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
-      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);gl.uniform1i(this.loc.pixelArt,this.pixelArt?1:0);
-      gl.uniform3fv(this.loc.eye,this.cameraEye);const visibleFloor=this.activeFloor();
-      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
-      gl.uniform1i(this.loc.atlas,0);gl.uniform1i(this.loc.atlasReady,this.atlasReady?1:0);
-      const wholeCampus=this.focusScene==="overview"&&!this.followId;
-      gl.uniform4fv(this.loc.atriumRect,ATRIUM);
-      gl.uniform1i(this.loc.roofGlass,0);
-      if(!flash){
-        if(!this.skyMesh){
-          const sky=empty();
-          this.material("sky",()=>this.box(sky,0,0,0,100,100,100,[1,1,1]));
-          this.skyMesh=this.upload(sky);
-        }
-        gl.uniform1i(this.loc.atrium,0);
-        gl.depthMask(false);
-        this.drawMesh(this.skyMesh,this.cameraEye);
-        gl.depthMask(true);
-      }
-      if(wholeCampus){
-        gl.uniform1i(this.loc.atrium,0);
-        for(let floor=0;floor<FLOOR_Y.length;floor++){
-          gl.uniform1i(this.loc.roofGlass,floor===3?1:0);
-          this.drawMesh(this.staticMeshes?.[floor]);
-        }
-        gl.uniform1i(this.loc.roofGlass,0);
-        this.drawMesh(this.exteriorMesh);
-      }else{
-        if(visibleFloor>0){
-          gl.uniform1i(this.loc.atrium,1);
-          this.drawMesh(this.staticMeshes?.[0]);
-        }
-        gl.uniform1i(this.loc.atrium,0);
-        gl.uniform1i(this.loc.roofGlass,visibleFloor===3?1:0);
-        this.drawMesh(this.staticMeshes?.[visibleFloor]);
-        if(this.firstPerson){gl.uniform1i(this.loc.roofGlass,0);this.drawMesh(this.firstPersonShell(visibleFloor));}
-      }
-      gl.uniform1i(this.loc.roofGlass,0);
       const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),contacts=empty(),t=this.motion?now/1000:0;this.hits=[];
+      const frames=[];
       this.actorList().forEach((e,i)=>{
         if(["off","away"].includes(e.status))return;
         const isChairman=e.id==="chairman";
@@ -1335,15 +1388,55 @@ import { poseArms, headMotion } from "./employee-poses.js";
           dest=this.chairmanWalkPosition;
           if(!this.chairmanInput?.some(Boolean)) this.rememberChairmanPosition();
         }
-        const k=frame||tour||manual||!this.motion?1:1-Math.exp(-dt*4);
+        const k=frame||tour||manual||trip.walking||this.chairmanTripDone||!this.motion?1:1-Math.exp(-dt*4);
         const pos=prev.map((v,j)=>v+(dest[j]-v)*k),move=[dest[0]-prev[0],dest[2]-prev[2]],distance=Math.hypot(...move);
         const walking=this.motion&&(trip.walking||distance>(manual ? .002 : .12));
         this.positions[e.id]=pos;
-        if(this.firstPerson&&isChairman){
-          const pose=this.gaits.get(e.id)||{phase:0,yaw:0,weight:0};
-          pose.yaw=this.firstPersonYaw;pose.weight=0;this.gaits.set(e.id,pose);
-          return;
+        if(isChairman)this.chairmanWalking=walking;
+        frames.push({e,i,frame,prev,isChairman,manual,pos,move,walking});
+      });
+      this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);gl.uniform1i(this.loc.pixelArt,this.pixelArt?1:0);
+      gl.uniform3fv(this.loc.eye,this.cameraEye);const visibleFloor=this.activeFloor();
+      gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.atlasTexture);
+      gl.uniform1i(this.loc.atlas,0);gl.uniform1i(this.loc.atlasReady,this.atlasReady?1:0);
+      const wholeCampus=this.focusScene==="overview"&&!this.followId;
+      gl.uniform4fv(this.loc.atriumRect,ATRIUM);
+      gl.uniform1i(this.loc.roofGlass,0);
+      if(!flash){
+        if(!this.skyMesh){
+          const sky=empty();
+          this.material("sky",()=>this.box(sky,0,0,0,100,100,100,[1,1,1]));
+          this.skyMesh=this.upload(sky);
         }
+        gl.uniform1i(this.loc.atrium,0);
+        gl.depthMask(false);
+        this.drawMesh(this.skyMesh,this.cameraEye);
+        gl.depthMask(true);
+      }
+      const tracked=this.followId&&this.positions[this.followId];
+      gl.uniform1i(this.loc.cutCanopy,tracked&&!this.firstPerson&&campus.canopyBlocks(this.cameraEye,tracked)?1:0);
+      if(tracked&&!this.firstPerson)gl.uniform4f(this.loc.follow,tracked[0],tracked[1]+1.09,tracked[2],1);
+      if(wholeCampus){
+        gl.uniform1i(this.loc.atrium,0);
+        for(let floor=0;floor<FLOOR_Y.length;floor++){
+          gl.uniform1i(this.loc.roofGlass,floor===3?1:0);
+          this.drawMesh(this.staticMeshes?.[floor]);
+        }
+        gl.uniform1i(this.loc.roofGlass,0);
+        this.drawMesh(this.exteriorMesh);
+      }else{
+        if(visibleFloor>0){
+          gl.uniform1i(this.loc.atrium,1);
+          this.drawMesh(this.staticMeshes?.[0]);
+        }
+        gl.uniform1i(this.loc.atrium,0);
+        gl.uniform1i(this.loc.roofGlass,visibleFloor===3?1:0);
+        this.drawMesh(this.staticMeshes?.[visibleFloor]);
+        if(this.firstPerson){gl.uniform1i(this.loc.roofGlass,0);this.drawMesh(this.firstPersonShell(visibleFloor));}
+      }
+      gl.uniform1i(this.loc.roofGlass,0);
+      if(tracked&&!this.firstPerson)gl.uniform4f(this.loc.follow,0,0,0,0);
+      frames.forEach(({e,i,frame,prev,isChairman,manual,pos,move,walking})=>{
         if((this.stairFloor(pos)??floorIndex(pos[1]))!==visibleFloor)return;
         const [x,floorY=0,z]=pos,armStart=arms.p.length,{chairman,skin,jacket,trousers}=this.wardrobe(e,i);
         const stepDistance=Math.hypot(pos[0]-prev[0],pos[2]-prev[2]),gait=this.gaits.get(e.id)||{
@@ -1351,10 +1444,15 @@ import { poseArms, headMotion } from "./employee-poses.js";
           greetUntil:0,nextGreeting:0,turn:0
         };
         this.gaits.set(e.id,gait);
+        if(this.firstPerson&&isChairman){
+          // Keep a complete pose even if first person is the first visit to this floor.
+          gait.yaw=this.firstPersonYaw;gait.weight=0;
+          return;
+        }
         const onFoot=walking&&stepDistance>.002;
         if(onFoot){
           gait.phase=(gait.phase+stepDistance/(manual?1.33:.94)*2*Math.PI)%(2*Math.PI);
-          const facing=Math.atan2(-move[0],-move[1]);
+          const facing=frame?.heading??Math.atan2(-move[0],-move[1]);
           gait.yaw+=Math.atan2(Math.sin(facing-gait.yaw),Math.cos(facing-gait.yaw))*Math.min(1,dt*12);
         }else if(manual&&stepDistance>.002)gait.yaw=Math.atan2(-move[0],-move[1]);
         else if(!chairman){
@@ -1391,7 +1489,11 @@ import { poseArms, headMotion } from "./employee-poses.js";
         const drop=gait.drop, seatWeight=targetDrop?clamp(drop/targetDrop,0,1):0;
         const bob=gait.weight*.026*(1-Math.cos(gait.phase*2))+
           (poseKey==="celebrate"?Math.abs(Math.sin(t*7+i))*.07:0)+(t ? .006*Math.sin(t*2.2+i):0);
-        const yaw=gait.yaw, body=[x,floorY+bob-drop,z];
+        // Ground the shoes on stair treads instead of the straight route through them.
+        const onStairs=this.stairFloor(pos)!==null&&Math.abs(x-STAIRS[0])<.8;
+        const stepHeight=worldZ=>clamp(Math.ceil((20-worldZ)/.45),0,12)*.316+FLOOR_Y[visibleFloor];
+        const stairLift=onStairs?stepHeight(z)-floorY:0;
+        const yaw=gait.yaw, body=[x,floorY+bob-drop+stairLift,z];
         gl.uniform3fv(this.loc.head,headMotion(poseKey,t,i,onFoot,greeting,speaking));
         this.drawMesh(this.people.get(e.id)?.mesh,body,yaw);
         gl.uniform3f(this.loc.head,0,0,0);
@@ -1399,8 +1501,10 @@ import { poseArms, headMotion } from "./employee-poses.js";
           this.shadow(contacts,x+.065,z-.045,.38,.30,floorY+.054,.34);
         for(const side of [-1,1]){
           const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
-          const hip=[side*.09,.825,.005],knee=mix([side*.097,.454,step*.46-.053-lift*.35],[side*.103,.776,-.317],seatWeight);
-          const ankle=[side*.103,.081+lift+drop-bob,step-.345*seatWeight];
+          const shoeZ=z-Math.sin(yaw)*side*.103+Math.cos(yaw)*(step-.06);
+          const stairDelta=onStairs?stepHeight(shoeZ)-stepHeight(z):0;
+          const hip=[side*.09,.825,.005],knee=mix([side*.097,.454+stairDelta*.46,step*.46-.053-lift*.35],[side*.103,.776,-.317],seatWeight);
+          const ankle=[side*.103,(onStairs ? .073:.101)+lift+drop-bob+stairDelta,step-.345*seatWeight];
           this.material("fabric",()=>{
             this.cylinder(arms,hip,knee,.074,trousers,8);
             this.sphere(arms,...knee,.066,.066,.067,trousers,8,5);
@@ -1437,9 +1541,13 @@ import { poseArms, headMotion } from "./employee-poses.js";
       }
       this.armMesh=this.upload(arms,this.armMesh,true);this.drawMesh(this.armMesh);
       const followedPosition=this.followId&&this.positions[this.followId];
-      const activeRoom=followedPosition?this.sceneForPosition(followedPosition):persistedSceneToView[this.focusScene]||this.focusScene;
+      const activeRoom=followedPosition?roomAt(visibleFloor,followedPosition[0],followedPosition[2]):
+        this.map.area?.room??(persistedSceneToView[this.focusScene]||this.focusScene);
+      const showFloorNames=!this.followId&&!this.editing&&!wholeCampus&&
+        (this.map.area?this.radius>=42:Boolean(floorTargets[this.focusScene]));
       const occupied=[], small=this.width<580;
-      const priority=key=>key===this.followId?0:this.activityFor(key)?.speaking?1:action?.tracks.has(key)?2:this.positions[key]?3:4;
+      const priority=key=>key===this.followId?0:showFloorNames&&sceneTargets[key]?1:
+        this.activityFor(key)?.speaking?1:action?.tracks.has(key)?2:this.positions[key]?3:4;
       const ordered=[...this.labels].sort(([a],[b])=>priority(a)-priority(b));
       for(const [key,el] of ordered){let pos;
         if(this.firstPerson){el.hidden=true;continue;}
@@ -1453,19 +1561,46 @@ import { poseArms, headMotion } from "./employee-poses.js";
         const labelOnView=object?!this.editing&&activeRoom===object.scene:wholeCampus?(key==="roof-garden"||key==="outdoor-parking"):layer===visibleFloor;
         const q=pos&&labelOnView&&this.project(pos);
         let visible=q&&q.x>6&&q.x<this.width-6&&q.y>28&&q.y<this.height-24;
-        if(visible&&sceneTargets[key]&&!wholeCampus&&!floorTargets[this.focusScene])visible=false;
+        if(visible&&sceneTargets[key]){
+          if(!wholeCampus&&!showFloorNames||this.editing)visible=false;
+          else{
+            const full=el.dataset.roomName;
+            const compact=full.replace(/^(团队|主管)办公室 /,"$1 ").replace(/^[一二三]楼/,"")
+              .replace("内部小会议室","小会议室").replace("打印与设备间","设备间").replace("人事与财务室","人事财务");
+            // Try a shorter name and a small offset before hiding a nearby room.
+            let placed=false;
+            for(const text of small?[compact]:[full,compact]){
+              const half=Array.from(text).reduce((size,c)=>size+(c.charCodeAt(0)<128?3.5:small?5.6:6.1),small?7:10);
+              for(const [dx,dy] of [[0,0],[0,13],[0,-13],[14,0],[-14,0],[0,23],[0,-23]]){
+                const cx=q.x+dx,cy=q.y+dy;
+                const rect={left:cx-half,right:cx+half,top:cy-28,bottom:cy+3};
+                if(rect.left<3||rect.right>this.width-3||rect.top<3||rect.bottom>this.height-3)continue;
+                if(occupied.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top))continue;
+                q.x=cx;q.y=cy;
+                if(el.textContent!==text)el.textContent=text;
+                occupied.push(rect);placed=true;break;
+              }
+              if(placed)break;
+            }
+            visible=placed;
+          }
+        }
         if(visible&&el.dataset.name){
           const frame=this.activityFor(key), followed=key===this.followId;
-          const short=small&&!followed||Boolean(floorTargets[this.focusScene])&&!followed;
-          const verb=frame?.walking?"走动中":interactions[frame?.key]?.title||statuses[el.dataset.status]||"在岗";
-          const name=el.dataset.name.length>6?el.dataset.name.slice(0,5)+"…":el.dataset.name, text=short?name:name+" · "+verb;
+          const short=(small||showFloorNames)&&!followed;
+          const verb=key==="chairman"&&this.chairmanTour?"巡楼中":
+            (frame?.walking||key==="chairman"&&this.chairmanWalking)?"走动中":interactions[frame?.key]?.title||statuses[el.dataset.status]||"在岗";
+          const compact=showFloorNames&&this.radius>32;
+          const name=el.dataset.name.length>6?el.dataset.name.slice(0,5)+"…":el.dataset.name;
+          const text=compact?name.slice(0,1):short?name:name+" · "+verb;
+          el.classList.toggle("actor-marker",compact);
           if(el.textContent!==text)el.textContent=text;
           const showThought=followed&&frame?.age>450&&frame.age<4350;
           const line=frame?.greeting?"嗨，辛苦啦！":frame?.speaking||showThought&&!["chat","handover","highfive"].includes(frame?.key)?frame?.line:"";
-          const speech=Boolean(this.motion&&line&&q.y>88&&(followed||!small||frame?.speaking));
+          const speech=Boolean(!compact&&this.motion&&line&&q.y>88&&(followed||!small||frame?.speaking));
           if(el.dataset.speaking!==String(speech))el.dataset.speaking=String(speech);
           if(speech&&el.dataset.line!==line)el.dataset.line=line;
-          const w=Math.min(168,text.length*12+26),h=speech?68:28;
+          const w=compact?24:Math.min(168,text.length*12+26),h=compact?23:speech?68:28;
           q.x=clamp(q.x,w*.5+4,this.width-w*.5-4);
           const rect={left:q.x-w/2-3,right:q.x+w/2+3,top:q.y-h,bottom:q.y+2};
           if(!followed&&((q.y<82&&q.x>this.width-260)||occupied.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top)))visible=false;
@@ -1480,6 +1615,7 @@ import { poseArms, headMotion } from "./employee-poses.js";
         const visible=point&&(this.stairFloor(pos)??floorIndex(pos[1]))===visibleFloor&&point.x>0&&point.x<this.width&&point.y>0&&point.y<this.height;
         this.callbacks.onChairmanSpeechAnchor?.(visible?point:null,this.width);
       }
+      this.inset?.update(now);
       this.canvas.dataset.rendered="true";
     }
     request() {
@@ -1491,50 +1627,140 @@ import { poseArms, headMotion } from "./employee-poses.js";
           this.chairmanTour||(this.chairmanDriving&&this.chairmanInput?.some(Boolean)))this.request();
       });
     }
-    pointerDown(e,seat) {
-      if(e.button!==0||!this.state)return;e.preventDefault();this.canvas.focus({preventScroll:true});this.canvas.setPointerCapture(e.pointerId);
+    pointerDown(e,seat,activate=null) {
+      if(!this.state||![0,1,2].includes(e.button))return;
+      e.preventDefault();
+      this.canvas.focus({preventScroll:true});
+      this.canvas.setPointerCapture(e.pointerId);
       this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(this.firstPerson&&this.pointers.size>1)return;
-      if(this.pointers.size===2){this.cancelDrag();this.pinchDistance=this.pointerDistance();this.pinchZoom=this.zoom;return;}
-      const picked=seat||(this.editing&&this.seatAt(e.clientX,e.clientY));
-      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,theta:this.firstPerson?this.firstPersonYaw:this.theta,phi:this.firstPerson?this.firstPersonPitch:this.phi,seat:picked,origin:picked?this.ground(e.clientX,e.clientY,FLOOR_Y[seatMap(picked).floor]+1.02):null,moved:false};
+      if(this.pointers.size>1){
+        if(this.pointers.size===2&&!this.firstPerson){
+          this.cancelDrag();
+          this.map.startPinch();
+        }
+        return;
+      }
+      const rotate=this.firstPerson||this.chairmanDriving||e.button===2||e.shiftKey;
+      const picked=!rotate&&e.button===0&&(seat||(this.editing&&this.seatAt(e.clientX,e.clientY)));
+      const [x,y]=this.map.local(e);
+      this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,rotate,activate,click:e.button===0&&!e.shiftKey,
+        theta:this.firstPerson?this.firstPersonYaw:this.theta,phi:this.firstPerson?this.firstPersonPitch:this.phi,
+        seat:picked,origin:picked?this.ground(e.clientX,e.clientY,FLOOR_Y[seatMap(picked).floor]+1.02):null,
+        world:rotate||picked?null:this.map.world(x,y),moved:false};
     }
-    pointerDistance(){const p=[...this.pointers.values()];return p.length===2?Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y):0;}
     pointerMove(e) {
-      if(!this.pointers.has(e.pointerId))return;this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
-      if(!this.firstPerson&&this.pointers.size===2){this.zoom=clamp(this.pinchZoom*this.pinchDistance/Math.max(10,this.pointerDistance()),.67,1.65);this.request();return;}
-      const d=this.drag;if(!d||d.id!==e.pointerId)return;const dx=e.clientX-d.x,dy=e.clientY-d.y;
-      if(Math.hypot(dx,dy)>5&&!d.moved){d.moved=true;if(d.seat)this.callbacks.onDrag?.(true);}
+      if(!this.pointers.has(e.pointerId))return;
+      this.pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(!this.firstPerson&&this.pointers.size===2){this.map.movePinch();return;}
+      const d=this.drag;
+      if(!d||d.id!==e.pointerId)return;
+      const dx=e.clientX-d.x,dy=e.clientY-d.y;
+      if(Math.hypot(dx,dy)>4&&!d.moved){
+        d.moved=true;
+        this.canvas.dataset.gesture=d.seat?"seat":d.rotate?"rotate":"pan";
+        if(d.seat)this.callbacks.onDrag?.(true);
+      }
       if(!d.moved)return;
-      if(d.seat&&d.origin){const map=seatMap(d.seat),p=this.ground(e.clientX,e.clientY,FLOOR_Y[map.floor]+1.02);if(!p)return;const old=this.state.layout[d.seat];this.previewLayout={...this.state.layout,[d.seat]:{x:clamp(Math.round(old.x+(p[0]-d.origin[0])/map.sx),0,78),y:clamp(Math.round(old.y+(p[2]-d.origin[2])/map.sz),0,65)}};this.rebuild();}
-      else if(this.firstPerson){
+      if(d.seat&&d.origin){
+        const map=seatMap(d.seat),p=this.ground(e.clientX,e.clientY,FLOOR_Y[map.floor]+1.02);
+        if(!p)return;
+        const old=this.state.layout[d.seat];
+        const next={x:clamp(Math.round(old.x+(p[0]-d.origin[0])/map.sx),0,78),
+          y:clamp(Math.round(old.y+(p[2]-d.origin[2])/map.sz),0,65)};
+        if(d.last?.x===next.x&&d.last.y===next.y)return;
+        d.last=next;
+        const conflict=campus.placementConflict(d.seat,next,this.state.layout,this.callbacks.seatClearances?.(d.seat));
+        d.problem=conflict?"桌椅碰到"+conflict:"";
+        this.callbacks.onDrag?.(true,d.problem);
+        this.canvas.dataset.gesture=conflict?"blocked":"seat";
+        if(conflict)return;
+        this.previewLayout={...this.state.layout,[d.seat]:next};
+        this.rebuild();
+      }else if(this.firstPerson){
         this.firstPersonYaw=d.theta-dx*.005;
         this.firstPersonPitch=clamp(d.phi-dy*.0045,-1.18,1.18);
-      }else{this.theta=d.theta-dx*.007;this.phi=clamp(d.phi+dy*.005,.38,1.44);}
+      }else if(d.rotate)this.map.rotate(d.theta-dx*.007,d.phi+dy*.005);
+      else this.map.anchor(d.world,...this.map.local(e));
       this.request();
     }
     async pointerUp(e) {
-      this.pointers.delete(e.pointerId);if(this.canvas.hasPointerCapture(e.pointerId))this.canvas.releasePointerCapture(e.pointerId);
-      const d=this.drag;if(!d||d.id!==e.pointerId)return;this.drag=null;const next=this.previewLayout?.[d.seat];
+      const multitouch=this.pointers.size>1;
+      this.pointers.delete(e.pointerId);
+      if(this.canvas.hasPointerCapture(e.pointerId))this.canvas.releasePointerCapture(e.pointerId);
+      delete this.canvas.dataset.gesture;
+      if(multitouch)this.map.pinch=null;
+      const d=this.drag;
+      if(!d||d.id!==e.pointerId)return;
+      this.drag=null;
+      const next=this.previewLayout?.[d.seat];
       this.previewLayout=null;this.callbacks.onDrag?.(false);
-      if(this.firstPerson){this.request();return;}
-      if(d.seat&&d.moved&&next)await this.callbacks.onMove?.(d.seat,next);
-      else if(!d.moved){if(d.seat)this.callbacks.onSeat?.(d.seat);else{const rect=this.canvas.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;const person=this.hits?.map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).sort((a,b)=>a.d-b.d)[0];if(person&&person.d<26)this.callbacks.onEmployee?.(person.id);else{const seat=this.seatAt(e.clientX,e.clientY);if(seat)this.callbacks.onSeat?.(seat);}}}
-      if(this.state&&!this.lost){this.rebuild();this.request();}
+      if(this.firstPerson||multitouch){this.request();return;}
+      if(d.problem)this.callbacks.onStatus?.(d.problem+"，已恢复原位");
+      else if(d.seat&&d.moved&&next) {
+        const old=this.state.layout[d.seat];
+        if(next.x!==old.x||next.y!==old.y)await this.callbacks.onMove?.(d.seat,next);
+      }
+      else if(d.click&&!d.moved){
+        if(d.seat)this.callbacks.onSeat?.(d.seat);
+        else if(d.activate)d.activate();
+        else {
+          const [x,y]=this.map.local(e);
+          const person=this.hits?.map(p=>({...p,d:Math.hypot(p.x-x,p.y-y)})).sort((a,b)=>a.d-b.d)[0];
+          const close=this.radius<34;
+          const seat=close&&!this.followId&&this.seatAt(e.clientX,e.clientY);
+          if(close&&person&&person.d<24)this.callbacks.onEmployee?.(person.id);
+          else if(seat)this.callbacks.onSeat?.(seat);
+          else if(e.pointerType==="touch"){
+            const now=performance.now(),last=this.tap;
+            if(last&&now-last.now<360&&Math.hypot(x-last.x,y-last.y)<24){
+              this.map.doubleClick(e);this.tap=null;
+            }else this.tap={x,y,now};
+          }
+        }
+      }
+      if(this.state&&!this.lost){if(next)this.rebuild();this.request();}
     }
-    cancelDrag() {this.drag=null;this.previewLayout=null;this.callbacks.onDrag?.(false);if(this.state&&!this.lost){this.rebuild();this.request();}}
+    cancelDrag() {
+      const rebuild=Boolean(this.previewLayout);
+      this.drag=null;this.previewLayout=null;this.map.pinch=null;this.callbacks.onDrag?.(false);
+      delete this.canvas.dataset.gesture;
+      if(this.state&&!this.lost){if(rebuild)this.rebuild();this.request();}
+    }
     bind() {
       const c=this.canvas,on=(el,name,fn,options={})=>el.addEventListener(name,fn,{...options,signal:this.abort.signal});
+      bindMapTaps(this.root.closest("#tab-overview"),this.abort.signal);
       on(c,"pointerdown",e=>this.pointerDown(e));on(c,"pointermove",e=>this.pointerMove(e));on(c,"pointerup",e=>this.pointerUp(e));
-      on(c,"pointercancel",e=>{this.pointers.delete(e.pointerId);this.cancelDrag();});
-      on(c,"wheel",e=>{e.preventDefault();if(this.firstPerson){this.firstPersonFov=clamp(this.firstPersonFov+e.deltaY*.025,54,82);this.request();return;}this.zoom=clamp(this.zoom*Math.exp(e.deltaY*.001),.67,1.65);this.request();},{passive:false});
+      const cancel=e=>{
+        if(this.pointers.delete(e.pointerId))this.cancelDrag();
+      };
+      on(c,"pointercancel",cancel);on(c,"lostpointercapture",cancel);
+      on(window,"blur",()=>{this.pointers.clear();this.cancelDrag();});
+      on(c,"dblclick",e=>{e.preventDefault();if(e.sourceCapabilities?.firesTouchEvents!==true)this.map.doubleClick(e);});
+      on(this.root,"wheel",e=>{
+        if(e.target.closest(".camera-tools,.map-zoom,#floorInset,.chairman-board"))return;
+        e.preventDefault();
+        if(this.drag?.seat)return;
+        const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?this.height:1);
+        this.map.zoom(Math.exp(clamp(delta*(e.ctrlKey ? .008:.00185),-.66,.66)),...this.map.local(e));
+      },{passive:false});
       on(c,"keydown",e=>{if(e.defaultPrevented||e.ctrlKey||e.metaKey||e.altKey)return;
         if(this.firstPerson){
           const viewKeys={q:()=>this.firstPersonYaw+=.10,e:()=>this.firstPersonYaw-=.10,r:()=>this.firstPersonPitch=clamp(this.firstPersonPitch+.08,-1.18,1.18),f:()=>this.firstPersonPitch=clamp(this.firstPersonPitch-.08,-1.18,1.18),home:()=>this.firstPersonPitch=0};
           const view=viewKeys[e.key.toLowerCase()];if(view){e.preventDefault();view();this.request();}
           return;
         }
-        const actions={ArrowLeft:()=>this.theta-=.12,ArrowRight:()=>this.theta+=.12,ArrowUp:()=>this.phi=clamp(this.phi-.08,.38,1.44),ArrowDown:()=>this.phi=clamp(this.phi+.08,.38,1.44),"+":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"=":()=>this.zoom=clamp(this.zoom-.1,.67,1.65),"-":()=>this.zoom=clamp(this.zoom+.1,.67,1.65),Home:()=>this.reset()};if(actions[e.key]){e.preventDefault();actions[e.key]();this.request();}});
+        const directions={ArrowLeft:[1,0],ArrowRight:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]};
+        if(directions[e.key]&&!this.chairmanDriving){
+          e.preventDefault();
+          const [dx,dy]=directions[e.key];
+          if(e.shiftKey)this.map.rotate(this.theta-dx*.12,this.phi+dy*.08);
+          else this.map.pan(dx*52,dy*52);
+        }else if(["+","=","-","Home"].includes(e.key)){
+          e.preventDefault();
+          if(e.key==="Home")this.fitView();
+          else this.map.zoom(e.key==="-"?1.25:.8);
+        }
+      });
       on(document,"visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(this.raf);this.raf=null;}else this.request();});
       on(c,"webglcontextlost",e=>{e.preventDefault();this.setFirstPerson(false);this.lost=true;this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
       on(c,"webglcontextrestored",()=>{try{this.initGL();this.lost=false;this.update(this.state,this.theme);this.callbacks.onStatus?.("3D 场景已恢复");}catch(error){this.callbacks.onStatus?.("3D 恢复失败，请刷新页面");}});
@@ -1557,18 +1783,36 @@ import { poseArms, headMotion } from "./employee-poses.js";
       });
     }
     fitView(){
+      this.map.clear();
       if(this.firstPerson){this.firstPersonFov=66;this.firstPersonPitch=0;this.request();return;}
-      if(this.followId)this.zoom=.82;
-      else if(floorTargets[this.focusScene])this.zoom=.96;
-      else if(ROOM_PLAN[persistedSceneToView[this.focusScene]||this.focusScene])this.zoom=.9;
-      else this.zoom=1;
       this.request();
     }
-    setView(view){if(this.firstPerson&&(view==="in"||view==="out")){this.firstPersonFov=clamp(this.firstPersonFov+(view==="in"?-5:5),54,82);this.request();return;}if(this.firstPerson)this.setFirstPerson(false);if(view==="top"){this.theta=0;this.phi=1.43;this.zoom=.91;}else if(view==="in")this.zoom=clamp(this.zoom-.12,.67,1.65);else if(view==="out")this.zoom=clamp(this.zoom+.12,.67,1.65);else this.reset();this.request();}
-    setFollow(id){if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);this.followId=this.actorList().some(person=>person.id===id)?id:"";this.focusScene="overview";this.followScene="";this.zoom=this.followId ? 0.82 : 1;this.request();}
-    focusZone(scene){if(!(scene in sceneTargets))return;if(this.firstPerson)this.setFirstPerson(false);this.followId="";this.followScene="";this.focusScene=scene;this.zoom=scene==="overview"?1:(floorTargets[scene] ? .96 : .9);this.request();}
+    setView(view){
+      if(view==="in"||view==="out"){this.map.zoom(view==="in" ? .78:1.28);return;}
+      if(this.firstPerson)this.setFirstPerson(false);
+      if(view==="top")this.map.rotate(0,1.546,true);
+      else if(view==="north")this.map.rotate(0,this.phi,true);
+      else if(view==="left"||view==="right")this.map.rotate(this.theta+(view==="left"?-.32:.32),this.phi);
+      else if(view==="tilt")this.map.rotate(this.theta,this.phi>.85 ? .53:1.15);
+      else this.map.rotate(.48,.58,true);
+    }
+    setFollow(id){
+      if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);
+      this.map.clear();
+      this.followId=this.actorList().some(person=>person.id===id)?id:"";
+      this.focusScene="overview";this.followScene="";
+      if(this.followId&&this.phi>1.25)this.phi=.58;
+      this.request();
+    }
+    focusZone(scene){
+      if(!(scene in sceneTargets))return;
+      if(this.firstPerson)this.setFirstPerson(false);
+      this.map.clear();
+      this.followId="";this.followScene="";this.focusScene=scene;
+      this.request();
+    }
     focusFloor(floor){const scene={"1F":"floor-1F","2F":"floor-2F","3F":"floor-3F","屋顶":"floor-roof","室外":"floor-outdoor"}[floor]||floor;if(!(scene in floorTargets))return false;this.focusZone(scene);return true;}
-    reset(){if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.zoom=this.followId ? 0.82 : 1;this.focusScene="overview";this.request();}
+    reset(){this.map.clear();if(this.firstPerson)this.setFirstPerson(false);this.theta=.48;this.phi=.58;this.focusScene="overview";this.request();}
     dispose(){this.disposed=true;cancelAnimationFrame(this.raf);this.abort?.abort();this.resizeObserver?.disconnect();this.intersection?.disconnect();this.root.classList.remove("has-webgl","pixel-art-scene","editing-3d","first-person-3d");this.canvas.remove();this.labelLayer.remove();if(this.gl){this.meshes.forEach(m=>m.buffers.forEach(b=>this.gl.deleteBuffer(b)));if(this.atlasTexture)this.gl.deleteTexture(this.atlasTexture);if(this.program)this.gl.deleteProgram(this.program);}}
   }
   window.CompanyOffice3D={create:(root,callbacks)=>new Renderer(root,callbacks)};

@@ -1,6 +1,15 @@
 /* C+ campus. Rectangles are [west,east,north,south] in world metres. */
-export const FLOOR_Y=[.02,3.82,7.62,11.42], ATRIUM=[17,35,11,28], LIFT=[49,20], STAIRS=[3,20];
+export const FLOOR_Y=[.02,3.82,7.62,11.42], ATRIUM=[17,35,11,28], LIFT=[49,20], STAIRS=[3,20.38], STAIR_TOP=14.2;
 export const BUILDING_BOUNDS=[0,52,0,40], ROOF_BOUNDS=[0,52,0,32], PARKING_BOUNDS=[-14,0,25,42];
+// Test the entire roof screen against the sightline. Cutting a round hole in
+// individual slats made them look like broken fragments during a rooftop tour.
+export function canopyBlocks(eye,person) {
+  const [x,y,z]=person, top=FLOOR_Y[3]+3.1;
+  if(eye[1]<=top||y<FLOOR_Y[3]-.02)return false;
+  const t=(top-y-1.36)/(eye[1]-y-1.36);
+  const sx=x+(eye[0]-x)*t,sz=z+(eye[2]-z)*t;
+  return sx>=40.9&&sx<=51.4&&sz>=26.2&&sz<=32;
+}
 const room=(floor,rect,door,edge,point)=>({floor,rect,door,edge,point:point||[door[0]+(edge==="w"?.75:edge==="e"?-.75:0),door[1]+(edge==="n"?.75:edge==="s"?-.75:0)]});
 export const ROOM_PLAN={
   "f1-delivery":room(0,[0,17,0,8],[8,8],"s"),
@@ -68,12 +77,29 @@ const WALLS=FLOOR_Y.map((_,f)=>{
 });
 export const campusWallSegments=floor=>WALLS[floor]||[];
 const mechanical=[.4,52,.4,8];
+// A room with a west entrance needs its whiteboard on the east wall.
+const boardX=({rect,edge})=>edge==="w"?rect[1]-.15:rect[0]+.15;
 const FIXTURES=[
-  [[7,3,4,1],[7,24,5,1],[46,10,10,1],[43,25,4,2],[22,37.8,6,1.3],[42,36.6,6,2],[38.5,2.2,6,1],[48.4,2.2,4.5,1]],
-  [[6,37,4,1.4],[20,37,4,1.4],[32,36.7,5.3,1.55],[43,2.8,5,1.4],[47,37.6,5,1.1]],
-  [[27,3.4,6,1.6],[9,3.7,7,2.3],[45,3.6,5,1.4],[45,12,5.5,1.9],[7.2,29,6,1.3],[43,37.4,9,1.15]],
-  [[45,30.6,6,1.05]],
+  [[7,3,4,1],[7,24,5,1],[46,10,10,1],[4,37.5,4.3,1],[22,37.8,6.25,1.48],[42,36.6,6,3.56],[38.5,2.2,6,1],[48.4,2.2,4.5,1],
+   [22,14.45,3,.62],[30,25.25,3,.62],[13,38.7,.85,.85],[30,38.7,.85,.85],
+   ...[19.3,32.7].flatMap(x=>[[x,12.8,1.34,1.34],[x,26.6,1.34,1.34]])],
+  [[6,37,4,1.4],[20,37,4,1.4],[32,36.7,5.3,3.06],[43,2.8,5,1.4],[47,37.6,5,1.1],
+   [4.5,11.75,4.05,.62],[43,3.96,.5,.5],...[6,20].flatMap(x=>[[x,38.15,.5,.5],[x,35.82,.5,.5]]),
+   ...TEAM_SCENES.flatMap(id=>{const [,x1,z0,z1]=ROOM_PLAN[id].rect;return [[x1-.65,z1-.69,.85,.85],[boardX(ROOM_PLAN[id]),(z0+z1)/2,.12,2.45]];})],
+  [[27,3.4,6,1.6],[9,3.7,7.35,2.5],[45,3.6,5,1.4],[45,12,5.5,3.43],[7.2,29,6,1.3],[7.2,27.7,3.4,1.05],[43,37.4,9,1.15],
+   [15,.88,8,.83],[45,4.76,.5,.5],[27,4.76,.65,.65],[25.9,2.02,.5,.5],[28.1,2.02,.5,.5],
+   ...[2.4,9.3,16.5,23.6,30.5].flatMap(x=>[[x,33.65,3.28,.62],[x,38.5,1.2,1.2]])],
+  [[45,30.6,6,1.05],...[3.5,9.2,14.1,37.7,42.6,48.2].map(x=>[x,29.2,1.05,1.05]),
+   ...[41.5,50.8].flatMap(x=>[[x,27,.16,.16],[x,31.3,.16,.16]]),...[1.46,4.54].map(x=>[x,15.96,.16,3.9])],
 ];
+// Furniture, stair flights and landings are solid for normal floor paths.
+// Only the explicit stair connector is allowed to enter the stair volume.
+for(const fixtures of FIXTURES)fixtures.push([51.65,20,.65,4.65]);
+for(let f=0;f<3;f++)FIXTURES[f].push([3,17.3,3.16,5.4],[42.8,26.8,3.3,.83],[50.6,25.4,1.82,3.3]);
+const SOLIDS=FIXTURES.map((fixtures,f)=>[
+  ...fixtures.map(([x,z,w,d])=>[x-w/2,x+w/2,z-d/2,z+d/2]),
+  ...WALLS[f].map(([a,b,c,d])=>[Math.min(a,c)-.06,Math.max(a,c)+.06,Math.min(b,d)-.06,Math.max(b,d)+.06]),
+]);
 const parkingRows=[26.4,28.35,32.25,34.2,36.15,38.1,40.05,42];
 const parked=[26.4,32.25,36.15,40.05];
 // Route searches sample the same immutable layout many times per path.
@@ -83,18 +109,34 @@ export function seatObstacles(layout) {
     return [x,z,z+.85*seatFacing(id)];
   });
 }
+// Use the same local rectangles as core.seat_footprints. The backend supplies
+// each room's fixed clearance zones and validates the final save as well.
+export function placementConflict(seat,pos,layout,clearances={}) {
+  const map=seatMap(seat);
+  const footprints=(id,p)=>{
+    const x=p.x*map.sx,z=p.y*map.sz;
+    return [[x,z,1.48,.87],[x,z+.85*seatFacing(id),.57,.54]];
+  };
+  const moving=footprints(seat,pos);
+  const blocked=([x,z,w,d])=>moving.some(([a,b,c,h])=>Math.abs(x-a)<(w+c)/2+.025&&Math.abs(z-b)<(d+h)/2+.025);
+  for(const [name,rect] of Object.entries(clearances))if(blocked(rect))return name;
+  for(const [id,other] of Object.entries(layout)){
+    if(id!==seat&&seatScene(id)===seatScene(seat)&&footprints(id,other).some(blocked))return "工位 "+id.slice(5);
+  }
+  return "";
+}
 export function campusWalkable(x,z,y,layout={},obstacles){
   if(![x,z,y].every(Number.isFinite))return false;
-  const f=floorIndex(y),r=.24,solid=(cx,cz,w,d)=>Math.abs(x-cx)<w/2+r&&Math.abs(z-cz)<d/2+r;
+  const f=floorIndex(y),r=.31,solid=(cx,cz,w,d)=>Math.abs(x-cx)<w/2+r&&Math.abs(z-cz)<d/2+r;
   if(f===0&&x<0)return (inside(x,z,PARKING_BOUNDS,-.18)||(x>=-.18&&((z>29.05&&z<30.95)||(z>40.18&&z<41.7))))&&!parked.some(row=>solid(-10,row,4.6,1.47));
   if(!inside(x,z,f===3?ROOF_BOUNDS:BUILDING_BOUNDS,-.18)&&!(f===0&&((x>=0&&x<.3&&z>29.05&&z<30.95)||(x>20.95&&x<23.05&&z>=39.76&&z<40.6)||(x>=0&&x<24.75&&z>=40.18&&z<41.7)||(x>7.05&&x<8.95&&z>=-.4&&z<.24)||(x>=2.2&&x<=13.8&&z>=-3.8&&z<=-.18)||(x>43.05&&x<44.95&&z>=-.4&&z<.24)||(x>=37.2&&x<=50.8&&z>=-3.8&&z<=-.18))))return false;
-  if(f>0&&inside(x,z,ATRIUM,.24)||f===3&&inside(x,z,mechanical,.24))return false;
-  for(const [a,b,c,d] of WALLS[f])if(inside(x,z,[Math.min(a,c),Math.max(a,c),Math.min(b,d),Math.max(b,d)],r))return false;
+  if(f>0&&(!inside(x,z,f===3?ROOF_BOUNDS:BUILDING_BOUNDS,-.39)||inside(x,z,ATRIUM,.4))||f===3&&inside(x,z,mechanical,.4))return false;
+  for(const rect of SOLIDS[f])if(inside(x,z,rect,r))return false;
   if(f===1)for(const [sx,sz,chairZ] of obstacles||seatObstacles(layout)){
     if(solid(sx,sz,1.48,.87)||solid(sx,chairZ,.57,.54))return false;
   }
   if(f===0&&[41,44.1,47.2,50.3].some(x0=>solid(x0,14.8,2.12,2.05)))return false;
-  return !FIXTURES[f].some(([a,b,c,d])=>solid(a,b,c,d));
+  return true;
 }
 
 export function buildCampusFloor(r,a,f){
@@ -148,7 +190,13 @@ export function buildCampusFloor(r,a,f){
     const [x,z]=door,along=edge==="n"||edge==="s";
     B(x,.058,z,along?2.28:.32,.041,along?.32:2.28,brass);
     for(const side of [-1,1])B(x+(along?side*1.18:0),1.18,z+(along?0:side*1.18),.105,2.35,.105,dark);
-    if(team){B(l+.6,1.78,(n+s)*.5,.09,1.2,2.45,white);B(l+.66,1.83,(n+s)*.5,.04,.055,2.1,grass);plant(h-.65,s-.69);}
+    if(team){
+      const bx=boardX(ROOM_PLAN[id]),bz=(n+s)*.5;
+      for(const sign of [-1,1])B(bx,1.09,bz+sign*.92,.065,.32,.08,dark);
+      B(bx,1.78,bz,.09,1.2,2.45,white);
+      B(bx+(edge==="w"?-.06:.06),1.83,bz,.04,.055,2.1,grass);
+      plant(h-.65,s-.69);
+    }
   }
   const panel=f===2?blend(wood,leather,.23):blend(p.wall,stone,.48);
   const trim=f===2?blend(brass,dark,.39):blend(dark,stone,.23);
@@ -391,7 +439,7 @@ export function buildCampusFloor(r,a,f){
     for(const x of [41.5,50.8]){
       for(const z of [27,31.3])B(x,1.53,z,.145,3.05,.145,wood);
     }
-    for(let x=41.5;x<=50.8;x+=.62)B(x,3.06,29.15,.16,.12,4.65,wood);
+    for(let x=41.5;x<=50.8;x+=.62)B(x,3.06,29.15,.16,.12,4.65,wood,"canopy");
   }
 }
 

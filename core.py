@@ -15,7 +15,7 @@ if __package__:
 else:  # Standalone local preview.
     from daily_life import NPC_TEMPLATES, PERSONAS, routines
 
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -150,6 +150,27 @@ def seat_footprints(seat, x, y):
     px, pz = x * width / 78, y * depth / 65
     facing = 1 if (int(seat.split("-")[1]) - 1) % 7 < 4 else -1
     return ((px, pz, 1.48, .87), (px, pz + .85 * facing, .57, .54))
+
+
+def seat_clearances():
+    """工位坐标原点在房间西北角往内 1.15、1.4 米处，和前端 seatMap 一致。"""
+    areas = {}
+    for i, room in enumerate(TEAM_OFFICES):
+        width, depth = TEAM_POSITION_RANGES[room]
+        # A/B 南门、C 东门、D 西门。预留门内一段通道，桌面和座椅都要避开。
+        if i < 2:
+            entry = (8 - 1.15, depth + 1.4 - .65, 1.8, 1.3)
+        else:
+            entry = (width + 1.15 - .65 if i == 2 else .65 - 1.15, 5 - 1.4, 1.3, 1.8)
+        areas[room] = {
+            "门口通道": entry,
+            "墙边白板": (width + 1.15 - .15 if i == 3 else .15 - 1.15, depth / 2, .12, 2.45),
+            "角落绿植": (width + 1.15 - .65, depth + 1.4 - .69, .85, .85),
+        }
+    return areas
+
+
+SEAT_CLEARANCES = seat_clearances()
 
 
 def overlaps(seat, x, y, occupied):
@@ -578,6 +599,14 @@ class Company:
             raise ValueError("不支持该布局文件版本")
         layout = complete_layout(layout, legacy="layout" in data and version == 1,
                                  repair="layout" in data and version == 2)
+        # 旧存档允许照常打开、换主题和装饰。仅检查用户新调整的工位。
+        if "layout" in data and version == LAYOUT_VERSION:
+            for seat, pos in layout.items():
+                if pos == self.state["layout"].get(seat):
+                    continue
+                for name, rect in SEAT_CLEARANCES[SEAT_ROOMS[seat]].items():
+                    if overlaps(seat, pos["x"], pos["y"], [rect]):
+                        raise ValueError(f"工位 {seat[5:]} 的桌椅碰到{name}，请换个位置")
         decorations = data.get("decorations", self.state["decorations"])
         if not isinstance(decorations, dict) or any(k not in SEATS or not isinstance(v, str) or v not in DECOS for k, v in decorations.items()):
             raise ValueError("未知装饰或工位")
@@ -869,6 +898,7 @@ class Company:
         current = local.timestamp()
         result = copy.deepcopy(self.state); phase = self.phase(local); running = [j for j in self.jobs() if j["status"] == "running"]
         result["version"] = VERSION
+        result["seat_clearances"] = copy.deepcopy(SEAT_CLEARANCES)
         result["office_open"] = phase != "closed" or bool(running)
         result["lights_on"] = result["office_open"]; result["phase"] = phase
         result["usage_today"] = self.usage_today(); result["warning"] = self.load_warning

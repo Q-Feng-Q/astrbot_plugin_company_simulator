@@ -79,8 +79,25 @@
           <div class="view-controls-top" id="flatTeamOfficeControl"><label>查看 2F 团队办公室 <select id="flatTeamOffice"></select></label></div>
           <div id="officeScene" class="office-scene" data-style="cozy">
             <div class="chairman-crosshair" aria-hidden="true"></div>
+            <div id="placementWarning" role="status" hidden></div>
             <div class="scene-mode"><i></i><span id="renderMode">兼容场景</span><small>MINIATURE WORLD</small></div>
-            <div class="camera-tools" aria-label="3D 场景控制"><button data-camera="default" title="透视视角" aria-label="透视视角">透视</button><button data-camera="top" title="俯视布局" aria-label="俯视布局">俯视</button><span aria-hidden="true"></span><button id="sceneStyleToggle" type="button" aria-pressed="true" aria-label="当前像素风，点击切换到写实风" title="当前像素风，点击切换到写实风">像素</button><span aria-hidden="true"></span><button data-camera="in" title="放大" aria-label="放大">＋</button><button data-camera="out" title="缩小" aria-label="缩小">−</button></div>
+            <div class="camera-tools" aria-label="地图视角">
+              <button type="button" data-camera="default" title="恢复透视角度，保留地图位置">透视</button>
+              <button type="button" data-camera="top" title="朝北俯视，保留地图位置">俯视</button>
+              <span aria-hidden="true"></span>
+              <button id="sceneStyleToggle" type="button" aria-pressed="true" aria-label="切换画风">像素</button>
+              <button id="mapHelp" type="button" aria-label="查看地图手势" title="查看地图手势">?</button>
+            </div>
+            <div class="map-zoom" role="group" aria-label="地图方向与缩放">
+              <button type="button" data-camera="north" title="朝向正北" aria-label="朝向正北"><svg id="northNeedle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L19 14L12 11L5 14Z" fill="#c4543b"/><path d="M12 23L19 14L12 11L5 14Z" fill="currentColor" opacity=".48"/></svg></button>
+              <button type="button" data-camera="in" title="放大" aria-label="放大">＋</button>
+              <button type="button" data-camera="out" title="缩小" aria-label="缩小">−</button>
+              <button type="button" data-camera="tilt" title="切换倾斜角度" aria-label="切换倾斜角度">◩</button>
+            </div>
+            <div id="floorInset" hidden>
+              <button type="button" aria-expanded="false" aria-controls="insetGraphic">小地图</button>
+              <svg id="insetGraphic" role="img" aria-label="当前楼层平面图，选择房间可直达。圆点为员工，方框为视野范围。"></svg>
+            </div>
             <div class="sun-glow"></div>
             <div class="scene-skyline"><div class="sun"></div><div class="cloud cloud-a"></div><div class="cloud cloud-b"></div></div>
             <div class="room open-room" id="openRoom"><div class="room-wall"></div><div class="room-label"><span>TEAM OFFICE</span><b id="flatTeamOfficeName">团队办公室 A</b></div><div class="window-set"><i></i><i></i><i></i></div><div class="doorway"><span>入口</span></div><div id="deskLayer" class="desk-layer"></div></div>
@@ -103,7 +120,7 @@
             <div class="chairman-speech" id="chairmanSpeech" role="status" aria-live="polite" hidden><span class="chairman-speech-mark">♛</span><span><b id="chairmanSpeechName">虚拟董事长</b><span id="chairmanSpeechText"></span></span></div>
             <div class="scene-event" id="sceneEvent"><span>✦</span><span id="sceneEventText">大家早上好，欢迎来到办公室！</span></div>
           </div>
-          <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">拖动旋转 · 滚轮缩放 · 点击员工跟拍、点工位派任务或换摆件　·　</span>场景动画不会触发模型调用</span></div>
+          <div class="scene-caption"><span><i class="legend-working"></i>正在工作 <i class="legend-break"></i>休息中 <i class="legend-meeting"></i>开会</span><span><span class="webgl-hint">左键平移 · 右键旋转 · 滚轮缩放 · 点击员工跟拍、点工位派任务或换摆件　·　</span>场景动画不会触发模型调用</span></div>
           <section class="control-deck" aria-label="公司控制台">
             <div class="deck-tabs" role="tablist" aria-label="现场工具">
               <button type="button" role="tab" id="deck-live" data-deck="live" aria-selected="true" aria-controls="panel-live">现场</button>
@@ -212,7 +229,7 @@
       </section>
 
       <div id="editTools" class="edit-tools" hidden>
-        <b>拖动桌面移动工位 · 点击工位标签选择装饰 · 拖动空白处旋转</b>
+        <b>拖动桌面移动工位 · 点击工位标签选择装饰 · 拖动空白处平移</b>
         <button class="btn-soft" id="undoScene">撤销装修</button><button class="btn-soft" id="redoScene">重做</button>
         <button class="btn-soft" id="exportLayout">导出布局</button><button class="btn-soft" id="importLayout">导入布局</button>
         <input type="file" id="layoutFile" accept="application/json,.json" hidden />
@@ -327,6 +344,19 @@
       <p class="hint" id="employeeModeHint">该员工只通过文本 Provider 执行模型任务，不需要占用或绑定机器人账号。</p>
       <div class="dialog-actions"><button type="button" class="btn-danger" id="deleteEmployee">移除同事</button><div><button type="button" class="btn-soft close-dialog">取消</button><button type="submit" class="btn-primary">保存</button></div></div>
     </form>
+  </dialog>
+  <dialog id="mapHelpDialog" class="employee-dialog" aria-labelledby="mapHelpTitle">
+    <div class="dialog-head"><h2 id="mapHelpTitle">查看公司地图</h2><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+    <dl class="map-help-grid">
+      <dt>平移</dt><dd>左键拖动或单指滑动。跟拍时平移会留在当前楼层。</dd>
+      <dt>缩放</dt><dd>滚轮朝指针位置缩放，或用双指捏合。双击整层中的房间可进入近景。</dd>
+      <dt>旋转</dt><dd>右键或按住 Shift 拖动。手机用双指扭转。点指南针回正北。</dd>
+      <dt>俯仰</dt><dd>右键上下拖动或双指同向上下滑动。点「俯视」看平面布局。</dd>
+      <dt>定位</dt><dd>点击小地图中的房间，或用顶部房间列表。点「适配镜头」恢复当前区域视野。</dd>
+      <dt>键盘</dt><dd>点一下地图，方向键平移，Shift 加方向键旋转，＋ / − 缩放，Home 适配，H 切换专注。</dd>
+    </dl>
+    <p class="hint">装修时拖动工位可以搬动，拖动空白处平移。操控董事长时拖动为转头或环视。</p>
+    <button type="button" id="mapHelpClose" class="btn-primary">知道了</button>
   </dialog>
   <dialog id="npcDialog" class="employee-dialog" aria-labelledby="npcTitle">
     <form id="npcForm">

@@ -5,7 +5,7 @@ desc: >-
   提供 WebGL 立体办公室和可扩展主题与素材的公司控制台，支持多区域跟拍、定向员工指令、互动动画、工位摆件、员工与 Provider 选择、主管拆解、
   任务验收与返工、正反方和裁判辩论、排班与调用额度、日常事件及可撤销的春节布置。
   支持本地 NPC 和模型员工，性格预设可用于自主日常和模型表达，NPC 不调用模型。
-version: 0.9.0
+version: 0.9.1
 author: Codex
 license: MIT
 astrbot_version: ">=4.30.0"
@@ -17,6 +17,6 @@ tags:
 views:
   - name: office
     title: 机器人公司
-    description: 可旋转缩放的 3D 办公室、任务协作与可扩展装修主题
+    description: 三维公司地图、员工跟拍、本地 NPC、模型协作与工位装修
     target: plugin_page
     icon: views/office/logo.svg

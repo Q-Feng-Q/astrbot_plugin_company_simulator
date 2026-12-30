@@ -110,7 +110,7 @@ export function buildDetails(r,a,f){
     paving(o,.35,51.65,28.4,31.76,1.76,[.56,.58,.55],.036);
     paving(o,35.3,40.5,8.35,28.35,1.76,[.58,.60,.56],.034);
     // A second timber layer reads as a real pergola rather than loose sticks.
-    o.mat("wood",()=>{
+    o.mat("canopy",()=>{
       const cedar=[.40,.305,.21],light=[.54,.415,.29];
       for(const x of [41.5,50.8])o.box(x,2.98,29.15,.19,.21,4.48,cedar);
       for(const z of [27.1,29.15,31.12])o.box(46.15,3.13,z,9.55,.132,.16,light);
