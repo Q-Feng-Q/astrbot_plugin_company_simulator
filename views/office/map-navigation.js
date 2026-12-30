@@ -5,6 +5,22 @@ const tan=Math.tan(21*Math.PI/180);
 const limits=(v)=>v.followId?[3.55,32]:v.focusScene==="overview"?[20,Math.max(260,v.fittedRange||0)]:[3.6,Math.max(197,v.fittedRange||0)];
 const floorKey=(floor)=>["floor-1F","floor-2F","floor-3F","floor-roof"][floor];
 const rooms=Object.entries(ROOM_PLAN);
+export const onLevel = (p,floor) => Math.abs(p[1]-FLOOR_Y[floor]) < .03;
+
+// The route overlay and the inset use the same floor clipping. Never draw a
+// diagonal line through a ceiling when the path changes levels.
+export function routeOnFloor(points,floor,project) {
+  let path = "", drawing = false;
+  for (const point of points) {
+    const p = onLevel(point,floor) && project(point);
+    if (!p) { drawing = false; continue; }
+    path += (drawing ? "L" : "M") + p.x.toFixed(2) + " " + p.y.toFixed(2);
+    drawing = true;
+  }
+  return path;
+}
+
+
 export function roomAt(floor,x,z) {
   return rooms.find(([,r])=>r.floor===floor&&r.rect[0]<=x&&r.rect[1]>=x&&r.rect[2]<=z&&r.rect[3]>=z)?.[0]||"";
 }
@@ -14,7 +30,7 @@ export function roomAt(floor,x,z) {
 export function bindMapTaps(panel,signal) {
   if(!panel)return;
   let tap=null;
-  const selector="#directorBar button,#focusMode,.map-zoom button,.camera-tools button,#floorInset button";
+  const selector="#directorBar button,#openLocator,#focusMode,.map-zoom button,.camera-tools button,#floorInset button";
   panel.addEventListener("touchstart",e=>{
     tap=null;
     const button=e.target.closest(selector);
@@ -217,7 +233,7 @@ export class OfficeMap {
   }
   doubleClick(e) {
     const v=this.v;
-    if(v.editing||v.firstPerson||v.chairmanDriving||v.followId||e.button!==0)return;
+    if(v.editing||v.firstPerson||v.chairmanDriving||v.followId||v.waypoint?.picking||e.button!==0)return;
     const [x,y]=this.local(e);
     const [wx,wz]=this.world(x,y),f=v.activeFloor();
     if(v.focusScene.startsWith("floor-")||this.range>40){
@@ -244,12 +260,45 @@ export class FloorInset {
     this.svg=this.host.querySelector("svg");
     this.button=this.host.querySelector("button");
     this.button.onclick=()=>{this.preference=this.expanded=!this.expanded;this.sync();view.request();};
-    this.svg.onclick=event=>{
-      const room=event.target.closest("[data-room]")?.dataset.room;
-      if(room)view.callbacks.onMapRoom?.(room);
-    };
+    this.bindSurface();
     this.compass=view.root.querySelector("#northNeedle");
     this.dots=new Map();
+  }
+  bindSurface(){
+    const svg=this.svg,v=this.v;
+    // SVG viewBox includes the car park on 1F. Respect its letterboxing and scale.
+    const point=event=>{
+      const matrix=svg.getScreenCTM();
+      if(!matrix)return null;
+      const p=new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse());
+      return [p.x,FLOOR_Y[this.floor],p.y];
+    };
+    let drag=null;
+    svg.onpointerdown=e=>{
+      if(e.button!==0||!e.isPrimary||v.chairmanDriving)return;
+      e.preventDefault();
+      drag={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false,floor:this.floor,room:e.target.closest("[data-room]")?.dataset.room};
+      svg.setPointerCapture(e.pointerId);
+    };
+    svg.onpointermove=e=>{
+      if(!drag||drag.id!==e.pointerId||drag.floor!==this.floor)return;
+      if(!drag.moved&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return;
+      drag.moved=true;
+      const p=point(e);
+      if(p)v.map.centerOn(p[0],p[2]);
+    };
+    svg.onpointerup=e=>{
+      const d=drag;
+      if(!d||d.id!==e.pointerId)return;
+      drag=null;
+      if(d.floor!==this.floor||d.moved||Math.hypot(e.clientX-d.x,e.clientY-d.y)>5)return;
+      if(d.room){v.callbacks.onMapRoom?.(d.room);return;}
+      const p=point(e);
+      if(!p)return;
+      if(v.waypoint?.picking)v.waypoint.pick(p);
+      else v.map.centerOn(p[0],p[2]);
+    };
+    svg.onpointercancel=svg.onlostpointercapture=()=>{drag=null;};
   }
   sync(){
     this.svg.style.display=this.expanded?"block":"none";
@@ -275,7 +324,9 @@ export class FloorInset {
     }
     this.bounds=svgItem("polygon",{class:"inset-viewport"});
     this.center=svgItem("path",{d:"M 0 -2 L 1.35 1.4 L 0 .8 L -1.35 1.4 Z",class:"inset-arrow"});
-    this.svg.append(this.bounds,this.center);
+    this.route=svgItem("path",{class:"inset-route"});
+    this.goal=svgItem("circle",{r:"1.05",fill:"#c24e2b"});
+    this.svg.append(this.bounds,this.route,this.center,this.goal);
     this.sync();
   }
   update(now) {
@@ -299,18 +350,28 @@ export class FloorInset {
     const corners=[[0,0],[w,0],[w,h],[0,h]].map(([x,y])=>v.map.world(x,y).join(",")).join(" ");
     this.bounds.setAttribute("points",corners);
     this.center.setAttribute("transform","translate("+v.target[0]+" "+v.target[2]+") rotate("+(-v.theta*180/Math.PI)+")");
+    const room=v.followId&&v.positions[v.followId]?roomAt(floor,v.positions[v.followId][0],v.positions[v.followId][2]):v.map.area?.room??v.focusScene;
+    if(this.highlight!==room||changed){
+      this.highlight=room;
+      for(const rect of this.svg.querySelectorAll("[data-room]"))rect.classList.toggle("here",rect.dataset.room===room);
+    }
+    const points=v.waypoint?.points||[],goal=points.at(-1);
+    this.route.setAttribute("d",routeOnFloor(points,floor,p=>({x:p[0],y:p[2]})));
+    this.goal.style.display=goal&&onLevel(goal,floor)?"":"none";
+    if(goal){this.goal.setAttribute("cx",goal[0]);this.goal.setAttribute("cy",goal[2]);}
     const shown=new Set();
-    for(const p of v.state.employees){
+    const actors=v.state.chairman?[...v.state.employees,{id:"chairman"}]:v.state.employees;
+    for(const p of actors){
       const point=v.positions[p.id];
       if(!point||(v.stairFloor(point)??floorIndex(point[1]))!==floor||["off","away"].includes(p.status))continue;
       shown.add(p.id);
       let dot=this.dots.get(p.id);
       if(!dot){
-        dot=svgItem("circle",{r:".71"});
+        dot=svgItem("circle",{r:p.id==="chairman"?".94":".71"});
         this.svg.append(dot);this.dots.set(p.id,dot);
       }
       dot.setAttribute("cx",point[0]);dot.setAttribute("cy",point[2]);
-      dot.setAttribute("fill",v.followId===p.id?"#ed6d47":"#337266");
+      dot.setAttribute("fill",v.followId===p.id?"#ed6d47":p.id==="chairman"?"#ab651b":"#337266");
     }
     for(const [id,dot] of this.dots)if(!shown.has(id)){dot.remove();this.dots.delete(id);}
   }

@@ -70,13 +70,14 @@ export function setupRecruitment(getState, act, onHired) {
   });
 }
 
-export function renderRoster(state, followed, motionInfo) {
+export function renderRoster(state, followed, motionInfo, directory, scoped = false) {
   const list = $("liveRoster"), term = $("liveSearch").value.trim().toLowerCase();
   const byId = new Map([...list.children].map(el => [el.dataset.watch, el]));
   let count = 0;
   for (const person of state.employees) {
-    const profile = personaName(state, person);
-    if (![person.name,person.department,person.title,profile,isModel(person) ? "模型" : "NPC"]
+    if (scoped && !directory.locals.has(person.id)) continue;
+    const profile = personaName(state, person), position = directory?.positions.get(person.id);
+    if (![person.name,person.department,person.title,profile,position?.label,isModel(person) ? "模型" : "NPC"]
         .join(" ").toLowerCase().includes(term)) continue;
     let row = byId.get(person.id);
     if (!row) {
@@ -89,24 +90,28 @@ export function renderRoster(state, followed, motionInfo) {
     byId.delete(person.id);
     count++;
     const active = followed === person.id, off = ["off","away"].includes(person.status);
-    row.setAttribute("aria-pressed", String(active));
-    row.dataset.off = String(off);
     const info = !off && motionInfo?.(person.id);
     const task = info?.title || person.current_task || person.title;
-    row.title = person.name + " · " + profile + " · " + task;
+    const signature = JSON.stringify([active,off,task,profile,person.name,person.title,person.color,person.agent_mode,position?.label,scoped]);
+    if (row.dataset.signature === signature) continue;
+    row.dataset.signature = signature;
+    row.setAttribute("aria-pressed", String(active));
+    row.dataset.off = String(off);
+    row.title = [person.name,profile,position?.label,task].filter(Boolean).join(" · ");
     row.setAttribute("aria-label", (off ? "查看工位 " : "跟拍 ") + row.title);
     const avatar = row.firstElementChild;
     avatar.style.setProperty("--avatar", person.color);
     avatar.textContent = person.name.slice(0, 1);
     row.querySelector("b").textContent = person.name + " · " + person.title;
-    row.querySelector("small").textContent = task;
+    row.querySelector("small").textContent = [!scoped && position?.short,task].filter(Boolean).join(" · ");
     row.lastElementChild.textContent = active ? "跟拍中" : off ? "离岗" : isModel(person) ? "模型" : "NPC";
   }
   for (const el of byId.values()) el.remove();
   if (!count) {
     const message = document.createElement("p");
     message.className = "hint";
-    message.textContent = term ? "没找到这位同事，换个关键词试试。" : "还没有同事。可以先招一位 NPC。";
+    message.textContent = scoped ? "这里暂无匹配的同事，点上方区域按钮查看全公司。" :
+      term ? "没找到这位同事，换个关键词试试。" : "还没有同事。可以先招一位 NPC。";
     list.append(message);
   }
 }

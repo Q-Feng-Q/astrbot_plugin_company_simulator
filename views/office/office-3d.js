@@ -2,7 +2,7 @@
 import { ATRIUM, BUILDING_BOUNDS, FLOOR_Y, LIFT, PARKING_BOUNDS, ROOM_PLAN, ROOF_BOUNDS, STAIRS, buildCampusFloor, campusWalkable, floorIndex, sceneCenter, scenePoint, seatFacing, seatMap, seatScene, seatWorld } from "./office-layout.js";
 import * as campus from "./office-layout.js";
 import * as details from "./cplus-details.js";
-import { ChairmanTour } from "./chairman-tour.js";
+import { ChairmanTour, PointWalk } from "./chairman-tour.js";
 import { availableForAction, interactions } from "./office-actions.js";
 import { EmployeeMotion, workstation } from "./employee-motion.js";
 import { poseArms, headMotion } from "./employee-poses.js";
@@ -809,6 +809,21 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       if(person.status==="meeting")return this.roomSpot("f2-internal-meeting",index);
       return workstation(this,person).position;
     }
+    releaseBlockedChairman() {
+      const point=this.chairmanWalkPosition||this.positions.chairman;
+      if(!point||this.stairFloor(point)!==null||this.walkable(point[0],point[2],point[1]))return;
+      const [x,y,z]=point, floor=floorIndex(y), room=roomAt(floor,x,z);
+      // A desk just moved onto the chairman. Recover on the same side of the
+      // walls, without changing the server's assigned room.
+      for(let ring=1;ring<=12;ring++)for(let i=0;i<16;i++){
+        const a=x+.25*ring*Math.cos(i*Math.PI/8), b=z+.25*ring*Math.sin(i*Math.PI/8);
+        if(roomAt(floor,a,b)!==room||!this.walkable(a,b,y))continue;
+        this.positions.chairman=this.chairmanWalkPosition=[a,y,b];
+        this.rememberChairmanPosition();
+        this.callbacks.onStatus?.("工位布局发生变化，董事长已移到旁边的空地");
+        return;
+      }
+    }
     rememberChairmanPosition() {
       if(!this.chairmanWalkPosition) return;
       try {
@@ -856,7 +871,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
     }
     setChairmanDriving(enabled) {
       if(!enabled) this.rememberChairmanPosition();
-      if(enabled)this.stopChairmanTour();
+      if(enabled){this.waypoint?.cancel();this.stopChairmanTour();}
       this.chairmanDriving=Boolean(enabled);
       this.chairmanInput=[0,0]; this.chairmanStep=null;
       this.updateCameraLabel();
@@ -902,10 +917,26 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       return [nextX,y,walkable(nextX,z+dz)?z+dz:z];
     }
     chairmanFloorPath(from,to) {
-      const y=to[1];
+      this.floorPaths??=new Map();
+      const key=from.join(",")+"→"+to.join(",");
+      if(this.floorPaths.has(key))return this.floorPaths.get(key);
+      const path=this.searchFloorPath(from,to);
+      if(this.floorPaths.size>=320)this.floorPaths.delete(this.floorPaths.keys().next().value);
+      this.floorPaths.set(key,path);
+      return path;
+    }
+    searchFloorPath(from,to) {
+      const y=to[1], floor=floorIndex(y);
+      const barriers=this.barriers[floor];
+      const indoors=p=>p[0]>=.18&&p[0]<=51.82&&p[2]>=.18&&p[2]<=39.82;
       const clear=(a,b)=>{
-        const n=Math.max(1,Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.2));
-        for(let i=1;i<=n;i++) if(!this.walkable(a[0]+(b[0]-a[0])*i/n,a[2]+(b[2]-a[2])*i/n,y)) return false;
+        if(!campus.clearSegment(a,b,barriers))return false;
+        if(!this.walkable(b[0],b[2],y))return false;
+        // Only the ground floor has a non-rectangular outer boundary
+        // (parking, entrances and the two service courtyards).
+        if(floor||indoors(a)&&indoors(b))return true;
+        const n=Math.ceil(Math.hypot(b[0]-a[0],b[2]-a[2])/.1);
+        for(let i=1;i<n;i++) if(!this.walkable(a[0]+(b[0]-a[0])*i/n,a[2]+(b[2]-a[2])*i/n,y)) return false;
         return true;
       };
       if(clear(from,to)) return [from,to];
@@ -931,7 +962,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         return result;
       };
       if(!this.walkable(to[0],to[2],y)) return null;
-      const starts=candidates(from), goals=new Set(candidates(to).map(([x,z])=>x+"/"+z));
+      const starts=candidates(from), goals=new Set(candidates(to).map(([x,z])=>x*512+z));
       const open=[],nodes=new Map();
       const push=node=>{
         let i=open.length;open.push(node);
@@ -953,7 +984,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       };
       const score=(x,z)=>Math.hypot(x*spacing-to[0],z*spacing-to[2]);
       const offer=(x,z,cost,parent)=>{
-        const key=x+"/"+z;
+        const key=x*512+z;
         if((nodes.get(key)?.cost??Infinity)<=cost) return;
         const node={key,x,z,cost,parent,score:cost+score(x,z)};
         push(node);nodes.set(key,node);
@@ -1006,17 +1037,31 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
     }
     beginChairmanTour(preset) {
       const current=this.positions.chairman||this.chairmanWalkPosition;
-      if(!current||this.editing||this.lost)return false;
+      if(!current||this.editing||this.lost||this.chairmanTour)return false;
       const from=current.slice();
-      try{this.chairmanTour=new ChairmanTour(preset,from,(a,b)=>this.chairmanTravelPath(a,b));}
+      let tour;
+      try{tour=new ChairmanTour(preset,from,(a,b)=>this.chairmanTravelPath(a,b));}
       catch(_){return false;}
+      this.waypoint?.cancel();
+      this.startRoute(tour);
+      return true;
+    }
+    beginPointWalk(plan) {
+      if(this.lost||this.editing||this.chairmanDriving||this.chairmanTour||!this.positions.chairman||
+        plan.layout!==this.patrolLayout||plan.origin!==this.chairmanTravelKey||
+        Math.hypot(...sub(this.positions.chairman,plan.path[0]))>.05)return false;
+      this.startRoute(new PointWalk(plan));
+      return true;
+    }
+    startRoute(tour) {
+      this.chairmanAvoidance={};
+      this.chairmanTour=tour;
       this.chairmanDriving=false;
       this.chairmanTripDone=true;this.actorTrips.delete("chairman");
       this.manualStair=null;
-      this.chairmanWalkPosition=from;
+      this.chairmanWalkPosition=tour.position;
       this.reportChairmanTour();
       this.request();
-      return true;
     }
     reportChairmanTour(result) {
       const tour=this.chairmanTour;
@@ -1024,11 +1069,10 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       if(progress===this.lastChairmanTourProgress)return;
       this.lastChairmanTourProgress=progress;
       this.callbacks.onChairmanTour?.({result:result||"running",index:Math.min(tour.index+1,tour.total),
-        total:tour.total,scene:tour.stops[Math.min(tour.index,tour.total-1)],arrived:tour.arrived});
+        kind:tour.kind,label:tour.label,total:tour.total,scene:tour.stops[Math.min(tour.index,tour.total-1)],arrived:tour.arrived});
     }
     stopChairmanTour(result="stopped") {
       if(!this.chairmanTour)return;
-      this.reportChairmanTour(result);
       if(this.chairmanWalkPosition){
         // Do not leave the actor embedded in a stair flight after cancelling a tour.
         const [x,y,z]=this.chairmanWalkPosition,ground=FLOOR_Y[floorIndex(y)];
@@ -1036,6 +1080,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         this.chairmanWalkPosition=[x,ground,stairs?(y>ground?STAIRS[1]:campus.STAIR_TOP):z];
         this.positions.chairman=this.chairmanWalkPosition;
       }
+      this.reportChairmanTour(result);
       this.chairmanTour=null;
       this.lastChairmanTourProgress=null;
       this.rememberChairmanPosition();
@@ -1105,16 +1150,22 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       // including one from another window, takes precedence over that position.
       const chairman=state.chairman,firstChairmanUpdate=this.chairmanTravelKey===undefined;
       const travelKey=JSON.stringify([chairman?.scene,chairman?.scene_id,chairman?.position,chairman?.move_until]);
-      if(this.chairmanTravelKey!==travelKey){
-        this.stopChairmanTour();
+      const routeChanged=this.chairmanTravelKey!==travelKey;
+      if(routeChanged){
+        this.waypoint?.cancel();this.stopChairmanTour();
         this.chairmanTravelKey=travelKey;this.chairmanWalkPosition=null;this.chairmanStep=null;this.manualStair=null;
         this.actorTrips.delete("chairman");this.chairmanTripDone=false;
       }
       const layoutKey=JSON.stringify(state.layout);
       if(this.patrolLayout!==layoutKey){
+        this.waypoint?.cancel();this.stopChairmanTour();
+        this.actorTrips.delete("chairman");
         this.patrolLayout=layoutKey;this.roomSpots?.clear();
         this.pathSamples=null;
+        this.floorPaths?.clear();
         this.obstacles=campus.seatObstacles(state.layout);
+        this.barriers=campus.floorBarriers(this.obstacles);
+        if(!routeChanged)this.releaseBlockedChairman();
         this.employeeMotion.reset();
       }
       this.state=state;this.theme=theme;const p=theme.palette||{};this.palette={};
@@ -1163,7 +1214,11 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         if(el.textContent!==text)el.textContent=text;
         // The map can be dragged even when the gesture starts on a room or person label.
         el.onpointerdown=e=>this.pointerDown(e,null,click);
-        el.onclick=e=>{if(e.detail===0)click?.();};
+        el.onclick=e=>{
+          if(e.detail!==0)return;
+          if(this.waypoint?.picking)this.waypoint.pickLabel(key);
+          else click?.();
+        };
         return el;
       };
       for(const [key,text] of sceneCatalog){
@@ -1186,7 +1241,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];if(!delta)return;event.preventDefault();
       const p=this.state.layout[seat];this.callbacks.onMove?.(seat,{x:clamp(p.x+delta[0],0,78),y:clamp(p.y+delta[1],0,65)});
     }
-    setEditing(value){this.cancelDrag();if(value&&this.followId){this.focusZone(seatScene(this.state.employees.find(e=>e.id===this.followId)?.seat_id));}this.editing=value;this.root.classList.toggle("editing-3d",value);this.syncLabels();this.request();}
+    setEditing(value){if(value)this.waypoint?.cancel();this.cancelDrag();if(value&&this.followId){this.focusZone(seatScene(this.state.employees.find(e=>e.id===this.followId)?.seat_id));}this.editing=value;this.root.classList.toggle("editing-3d",value);this.syncLabels();this.request();}
     firstPersonShell(floor) {
       if(floor>=3)return null; // Roof and terrace remain open to the sky.
       const palette=this.palette,key=JSON.stringify([palette.wall,palette.edge,palette.window,this.state.lights_on]);
@@ -1343,6 +1398,20 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       const w=Math.max(1,Math.round(rect.width*scale)),h=Math.max(1,Math.round(rect.height*scale));if(this.canvas.width!==w||this.canvas.height!==h){this.canvas.width=w;this.canvas.height=h;this.gl.viewport(0,0,w,h);}
     }
     project(pos){return this.mvp&&project(pos,this.mvp,this.width,this.height);}
+    labelObstacles() {
+      const key=[this.width,this.height,this.firstPerson,this.inset?.expanded,this.inset?.floor,
+        this.inset?.host?.hidden,this.editing,this.pixelArt,document.body.classList.contains("hud-collapsed")].join("/");
+      if(this.labelBounds?.key!==key){
+        const origin=this.root.getBoundingClientRect(),rects=[];
+        for(const node of this.root.querySelectorAll(".camera-tools,.map-zoom,.scene-mode,.scene-time,#floorInset")){
+          const box=node.getBoundingClientRect();
+          if(box.width&&box.height)rects.push({left:box.left-origin.left-3,right:box.right-origin.left+3,
+            top:box.top-origin.top-3,bottom:box.bottom-origin.top+3});
+        }
+        this.labelBounds={key,rects};
+      }
+      return this.labelBounds.rects.slice();
+    }
     ground(clientX,clientY,y=1.02) {
       if(!this.mvp)return null;const inv=inverse(this.mvp);if(!inv)return null;const rect=this.canvas.getBoundingClientRect(),x=(clientX-rect.left)/rect.width*2-1,z=1-(clientY-rect.top)/rect.height*2;
       const at=depth=>{const v=[x,z,depth,1],p=Array.from({length:4},(_,r)=>v.reduce((sum,a,c)=>sum+inv[c*4+r]*a,0));return p.slice(0,3).map(a=>a/p[3]);};
@@ -1379,9 +1448,17 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         const manual=isChairman&&this.chairmanDriving&&!trip.walking;
         dest=trip.position;
         if(tour){
-          this.chairmanWalkPosition=dest;
-          this.reportChairmanTour();
-          if(trip.done)this.stopChairmanTour("complete");
+          if(tour.kind==="walk"&&tour.length-tour.walked<1.5&&this.waypoint.occupied(dest)&&this.waypoint.occupied(tour.legs[0].at(-1))){
+            // A colleague reached the selected spot after confirmation.
+            this.chairmanWalkPosition=dest=prev;
+            trip.walking=false;
+            this.stopChairmanTour("occupied");
+          }else{
+            this.employeeMotion.avoidPeople("chairman",this.chairmanAvoidance,trip,now);
+            this.chairmanWalkPosition=dest=trip.position;
+            if(trip.done)this.stopChairmanTour("complete");
+            else this.reportChairmanTour();
+          }
         }
         if(manual) {
           this.chairmanWalkPosition=this.applyChairmanInput(this.chairmanWalkPosition||dest,dt);
@@ -1545,8 +1622,12 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         this.map.area?.room??(persistedSceneToView[this.focusScene]||this.focusScene);
       const showFloorNames=!this.followId&&!this.editing&&!wholeCampus&&
         (this.map.area?this.radius>=42:Boolean(floorTargets[this.focusScene]));
-      const occupied=[], small=this.width<580;
-      const priority=key=>key===this.followId?0:showFloorNames&&sceneTargets[key]?1:
+      this.inset?.update(now);
+      const marker=this.waypoint?.draw();
+      const occupied=this.labelObstacles(), small=this.width<580;
+      if(marker)occupied.push(marker);
+      const destinationLabel=this.waypoint?.plan?.scene;
+      const priority=key=>key===this.followId||key===destinationLabel?0:showFloorNames&&sceneTargets[key]?1:
         this.activityFor(key)?.speaking?1:action?.tracks.has(key)?2:this.positions[key]?3:4;
       const ordered=[...this.labels].sort(([a],[b])=>priority(a)-priority(b));
       for(const [key,el] of ordered){let pos;
@@ -1571,7 +1652,9 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
             let placed=false;
             for(const text of small?[compact]:[full,compact]){
               const half=Array.from(text).reduce((size,c)=>size+(c.charCodeAt(0)<128?3.5:small?5.6:6.1),small?7:10);
-              for(const [dx,dy] of [[0,0],[0,13],[0,-13],[14,0],[-14,0],[0,23],[0,-23]]){
+              const offsets=[[0,0],[0,13],[0,-13],[14,0],[-14,0],[0,23],[0,-23],[24,0],[-24,0],[0,34],[0,-34]];
+              if(key===destinationLabel)for(const dy of [0,10,-10,18,-18])offsets.push([-half-19,dy],[half+19,dy]);
+              for(const [dx,dy] of offsets){
                 const cx=q.x+dx,cy=q.y+dy;
                 const rect={left:cx-half,right:cx+half,top:cy-28,bottom:cy+3};
                 if(rect.left<3||rect.right>this.width-3||rect.top<3||rect.bottom>this.height-3)continue;
@@ -1588,7 +1671,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         if(visible&&el.dataset.name){
           const frame=this.activityFor(key), followed=key===this.followId;
           const short=(small||showFloorNames)&&!followed;
-          const verb=key==="chairman"&&this.chairmanTour?"巡楼中":
+          const verb=key==="chairman"&&this.chairmanTour?(this.chairmanTour.kind==="walk"?"步行中":"巡楼中"):
             (frame?.walking||key==="chairman"&&this.chairmanWalking)?"走动中":interactions[frame?.key]?.title||statuses[el.dataset.status]||"在岗";
           const compact=showFloorNames&&this.radius>32;
           const name=el.dataset.name.length>6?el.dataset.name.slice(0,5)+"…":el.dataset.name;
@@ -1603,7 +1686,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
           const w=compact?24:Math.min(168,text.length*12+26),h=compact?23:speech?68:28;
           q.x=clamp(q.x,w*.5+4,this.width-w*.5-4);
           const rect={left:q.x-w/2-3,right:q.x+w/2+3,top:q.y-h,bottom:q.y+2};
-          if(!followed&&((q.y<82&&q.x>this.width-260)||occupied.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top)))visible=false;
+          if(!followed&&occupied.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top))visible=false;
           if(visible)occupied.push(rect);
         }
         el.hidden=!visible;
@@ -1615,7 +1698,6 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         const visible=point&&(this.stairFloor(pos)??floorIndex(pos[1]))===visibleFloor&&point.x>0&&point.x<this.width&&point.y>0&&point.y<this.height;
         this.callbacks.onChairmanSpeechAnchor?.(visible?point:null,this.width);
       }
-      this.inset?.update(now);
       this.canvas.dataset.rendered="true";
     }
     request() {
@@ -1644,6 +1726,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       const picked=!rotate&&e.button===0&&(seat||(this.editing&&this.seatAt(e.clientX,e.clientY)));
       const [x,y]=this.map.local(e);
       this.drag={id:e.pointerId,x:e.clientX,y:e.clientY,rotate,activate,click:e.button===0&&!e.shiftKey,
+        selecting:Boolean(this.waypoint?.picking),label:e.target.closest?.("[data-world-id]")?.dataset.worldId,
         theta:this.firstPerson?this.firstPersonYaw:this.theta,phi:this.firstPerson?this.firstPersonPitch:this.phi,
         seat:picked,origin:picked?this.ground(e.clientX,e.clientY,FLOOR_Y[seatMap(picked).floor]+1.02):null,
         world:rotate||picked?null:this.map.world(x,y),moved:false};
@@ -1700,8 +1783,13 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         const old=this.state.layout[d.seat];
         if(next.x!==old.x||next.y!==old.y)await this.callbacks.onMove?.(d.seat,next);
       }
-      else if(d.click&&!d.moved){
-        if(d.seat)this.callbacks.onSeat?.(d.seat);
+      else if(d.click&&!d.moved&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<=5){
+        if(d.selecting||this.waypoint?.picking){
+          if(d.selecting&&this.waypoint?.picking){
+            if(d.label)this.waypoint.pickLabel(d.label);
+            else this.waypoint.pick(this.ground(e.clientX,e.clientY,FLOOR_Y[this.activeFloor()]));
+          }
+        }else if(d.seat)this.callbacks.onSeat?.(d.seat);
         else if(d.activate)d.activate();
         else {
           const [x,y]=this.map.local(e);
@@ -1762,7 +1850,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
         }
       });
       on(document,"visibilitychange",()=>{if(document.hidden){cancelAnimationFrame(this.raf);this.raf=null;}else this.request();});
-      on(c,"webglcontextlost",e=>{e.preventDefault();this.setFirstPerson(false);this.lost=true;this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
+      on(c,"webglcontextlost",e=>{e.preventDefault();this.setFirstPerson(false);this.lost=true;this.waypoint?.cancel();this.stopChairmanTour();cancelAnimationFrame(this.raf);this.raf=null;this.callbacks.onStatus?.("3D 图形上下文中断，正在等待浏览器恢复");});
       on(c,"webglcontextrestored",()=>{try{this.initGL();this.lost=false;this.update(this.state,this.theme);this.callbacks.onStatus?.("3D 场景已恢复");}catch(error){this.callbacks.onStatus?.("3D 恢复失败，请刷新页面");}});
       on(window,"pagehide",event=>{
         this.rememberChairmanPosition();
@@ -1797,6 +1885,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
       else this.map.rotate(.48,.58,true);
     }
     setFollow(id){
+      this.waypoint?.cancel();
       if(id!=="chairman"&&this.firstPerson)this.setFirstPerson(false);
       this.map.clear();
       this.followId=this.actorList().some(person=>person.id===id)?id:"";
@@ -1806,6 +1895,7 @@ import { OfficeMap, FloorInset, bindMapTaps, fitBounds, roomAt } from "./map-nav
     }
     focusZone(scene){
       if(!(scene in sceneTargets))return;
+      this.waypoint?.changingView(scene);
       if(this.firstPerson)this.setFirstPerson(false);
       this.map.clear();
       this.followId="";this.followScene="";this.focusScene=scene;

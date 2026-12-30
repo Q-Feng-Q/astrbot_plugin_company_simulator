@@ -8,6 +8,7 @@
   <title>机器人公司</title>
   <link rel="stylesheet" href="./app.css" />
   <link rel="stylesheet" href="./console.css" />
+  <link rel="stylesheet" href="./map-tools.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -51,6 +52,10 @@
       <section class="scene-card">
         <div class="scene-card-head">
           <div><div class="section-kicker">LIVE OFFICE <span class="live-dot"></span></div><h2>办公室现场</h2><p id="themeDescription">看看大家都在做什么</p></div>
+          <button type="button" id="openLocator" aria-controls="officeLocator" aria-haspopup="dialog" aria-label="找人和房间" aria-keyshortcuts="/" title="找人和房间（/）" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.75"/><path d="m16 16 5 5"/></svg>
+            <span>找人和房间</span><kbd>/</kbd>
+          </button>
           <button type="button" class="btn-icon" id="focusMode" title="切换专注视角" aria-label="切换专注视角" aria-pressed="false"><span class="scene-action-glyph" aria-hidden="true">◉</span><span data-action-label>专注视角</span></button>
         </div>
         <div class="scene-frame">
@@ -61,7 +66,7 @@
                 <button type="button" class="btn-soft" data-floor-nav="1F" title="接待与后勤" aria-pressed="false">1F 接待</button>
                 <button type="button" class="btn-soft" data-floor-nav="2F" title="团队办公与管理" aria-pressed="false">2F 办公</button>
                 <button type="button" class="btn-soft" data-floor-nav="3F" title="董事长与高管" aria-pressed="false">3F 高管</button>
-                <button type="button" class="btn-soft" data-floor-nav="屋顶" aria-pressed="false">屋顶天台</button>
+                <button type="button" class="btn-soft" data-floor-nav="屋顶" aria-pressed="false"><span>屋顶</span>天台</button>
                 <button type="button" class="btn-soft" data-floor-nav="室外" aria-pressed="false">室外</button>
               </div>
               <select id="roomJump" aria-label="直达房间"><option value="">选择房间</option></select>
@@ -74,6 +79,12 @@
                 <button type="button" class="btn-soft" id="stopFollow" hidden>退出跟拍</button>
                 <button type="button" class="btn-soft" id="sceneFit" title="自动适配当前场景">适配镜头</button>
               </div>
+            </div>
+            <div id="walkPlan" hidden>
+              <div class="walk-copy"><b id="walkTitle" role="status"></b><small id="walkDetail"></small></div>
+              <button type="button" class="btn-soft" id="walkLevel" hidden>看起点</button>
+              <button type="button" class="btn-primary" id="walkStart" hidden>出发</button>
+              <button type="button" class="btn-soft" id="walkCancel">取消</button>
             </div>
           </div>
           <div class="view-controls-top" id="flatTeamOfficeControl"><label>查看 2F 团队办公室 <select id="flatTeamOffice"></select></label></div>
@@ -88,7 +99,9 @@
               <button id="sceneStyleToggle" type="button" aria-pressed="true" aria-label="切换画风">像素</button>
               <button id="mapHelp" type="button" aria-label="查看地图手势" title="查看地图手势">?</button>
             </div>
-            <div class="map-zoom" role="group" aria-label="地图方向与缩放">
+            <svg id="routeOverlay" aria-hidden="true" hidden></svg>
+            <div class="map-zoom" role="group" aria-label="地图方向、缩放与选点">
+              <button type="button" id="mapPick" aria-label="董事长地图选点" title="董事长地图选点（G）" aria-keyshortcuts="g" aria-pressed="false" aria-controls="walkPlan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg></button>
               <button type="button" data-camera="north" title="朝向正北" aria-label="朝向正北"><svg id="northNeedle" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1L19 14L12 11L5 14Z" fill="#c4543b"/><path d="M12 23L19 14L12 11L5 14Z" fill="currentColor" opacity=".48"/></svg></button>
               <button type="button" data-camera="in" title="放大" aria-label="放大">＋</button>
               <button type="button" data-camera="out" title="缩小" aria-label="缩小">−</button>
@@ -96,7 +109,7 @@
             </div>
             <div id="floorInset" hidden>
               <button type="button" aria-expanded="false" aria-controls="insetGraphic">小地图</button>
-              <svg id="insetGraphic" role="img" aria-label="当前楼层平面图，选择房间可直达。圆点为员工，方框为视野范围。"></svg>
+              <svg id="insetGraphic" role="img" aria-label="当前楼层平面图，点房间直达或拖动平移。绿色为同事，金色为董事长，橙色为跟拍对象，方框为视野范围。"></svg>
             </div>
             <div class="sun-glow"></div>
             <div class="scene-skyline"><div class="sun"></div><div class="cloud cloud-a"></div><div class="cloud cloud-b"></div></div>
@@ -154,7 +167,10 @@
             </div>
               <button type="button" class="btn-soft" id="stopPatrol" hidden>结束巡查</button>
               <div class="deck-heading"><b>同事动态</b><button type="button" id="toggleAutonomy" role="switch" aria-checked="true">自主日常</button></div>
-              <input type="search" id="liveSearch" placeholder="找同事、岗位或性格" aria-label="筛选同事动态" maxlength="80" />
+              <div class="roster-search">
+                <input type="search" id="liveSearch" placeholder="姓名、岗位、性格或位置" aria-label="筛选同事动态" maxlength="80" />
+                <button type="button" id="rosterScope" aria-pressed="false" aria-controls="liveRoster" hidden>本区域</button>
+              </div>
               <div id="liveRoster" aria-label="选择同事查看动态与跟拍"></div>
               <button type="button" id="findEmployeeShortcut" class="text-button">管理员工与工位 →</button>
             </section>
@@ -178,6 +194,7 @@
               <details class="recent-actions"><summary>最近操作</summary><div id="recentActionList" class="recent-action-list"></div><button type="button" class="text-button" id="clearRecentActions">清空操作记录</button></details>
             </section>
             <section id="panel-chief" class="deck-panel boss-card panel-card" role="tabpanel" aria-labelledby="deck-chief" hidden>
+              <button type="button" class="btn-soft" id="chiefPick" aria-pressed="false" aria-controls="walkPlan" hidden>地图选点 · 当前窗口步行</button>
               <div class="chief-mode">
                 <button type="button" class="btn-primary" id="chairmanDrive" aria-pressed="false" hidden>亲自操控董事长</button>
               <button type="button" class="btn-soft" id="chairmanFirstPerson" aria-label="第一人称视角" aria-pressed="false" aria-controls="officeScene" title="以董事长的视角查看办公室" hidden>第一人称</button>
@@ -189,7 +206,7 @@
               <details class="chairman-controls" open>
                 <summary class="chairman-controls-summary"><span>虚拟董事长控制</span><span id="chairmanStatus">待命</span></summary>
                 <div class="chairman-controls-body">
-                  <div class="form-row"><label>移动到场景<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
+                  <div class="form-row"><label>指定房间 · 保存到公司<select id="chairmanScene"></select></label><button type="button" class="btn-soft" id="chairmanMove" title="将指定房间保存到公司，覆盖此窗口的自由走动位置">移动董事长</button><button type="button" class="btn-soft" id="chairmanFollow">镜头跟随董事长</button></div>
                   <div id="chairmanTourControls" hidden><div class="form-row">
                     <label>董事长巡楼路线<select id="chairmanTourPreset">
                       <option value="campus">全楼巡视 · 9 站</option>
@@ -345,6 +362,18 @@
       <div class="dialog-actions"><button type="button" class="btn-danger" id="deleteEmployee">移除同事</button><div><button type="button" class="btn-soft close-dialog">取消</button><button type="submit" class="btn-primary">保存</button></div></div>
     </form>
   </dialog>
+  <dialog id="officeLocator" class="employee-dialog" aria-labelledby="locatorTitle">
+    <div class="dialog-head"><h2 id="locatorTitle">找人和房间</h2><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
+    <input type="search" id="locatorQuery" placeholder="搜索同事、岗位、性格、房间或楼层" aria-label="搜索同事和房间" maxlength="80" autocomplete="off" enterkeyhint="search" autofocus />
+    <div id="locatorFilters" role="group" aria-label="查找范围">
+      <button type="button" data-filter="all" aria-pressed="true">全部</button>
+      <button type="button" data-filter="people" aria-pressed="false">同事</button>
+      <button type="button" data-filter="rooms" aria-pressed="false">房间</button>
+      <span id="locatorCount" role="status"></span>
+    </div>
+    <div id="locatorResults"></div>
+    <p class="locator-footer">选择同事跟拍，选择房间查看现场。离岗同事会定位到工位。<span>↑ ↓ 选择　Enter 打开</span></p>
+  </dialog>
   <dialog id="mapHelpDialog" class="employee-dialog" aria-labelledby="mapHelpTitle">
     <div class="dialog-head"><h2 id="mapHelpTitle">查看公司地图</h2><button type="button" class="close-dialog" aria-label="关闭">×</button></div>
     <dl class="map-help-grid">
@@ -352,7 +381,8 @@
       <dt>缩放</dt><dd>滚轮朝指针位置缩放，或用双指捏合。双击整层中的房间可进入近景。</dd>
       <dt>旋转</dt><dd>右键或按住 Shift 拖动。手机用双指扭转。点指南针回正北。</dd>
       <dt>俯仰</dt><dd>右键上下拖动或双指同向上下滑动。点「俯视」看平面布局。</dd>
-      <dt>定位</dt><dd>点击小地图中的房间，或用顶部房间列表。点「适配镜头」恢复当前区域视野。</dd>
+      <dt>定位</dt><dd>点「找人和房间」或按 / 搜索。小地图点按可定位，拖动可平移。点「适配镜头」恢复视野。</dd>
+      <dt>步行</dt><dd>点地图上的定位针或按 G，再点空地或房间名预览路线。点「出发」让董事长步行，按 Esc 可取消或停止。仅在当前窗口生效。</dd>
       <dt>键盘</dt><dd>点一下地图，方向键平移，Shift 加方向键旋转，＋ / − 缩放，Home 适配，H 切换专注。</dd>
     </dl>
     <p class="hint">装修时拖动工位可以搬动，拖动空白处平移。操控董事长时拖动为转头或环视。</p>

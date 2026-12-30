@@ -1,0 +1,103 @@
+/* The two header actions share the same row even when the company name is long. */
+#tab-overview .scene-card-head { flex-wrap:nowrap;gap:8px }
+#openLocator,#rosterScope,#locatorFilters button,.locator-walk {
+  border:1px solid var(--line);color:var(--ink);background:var(--surface);border-radius:10px;
+  font-size:13px;font-weight:600;white-space:nowrap;touch-action:manipulation
+}
+#openLocator { display:flex;align-items:center;gap:9px;min-height:38px;padding:0 10px;box-shadow:0 2px 6px #23251f08 }
+#openLocator kbd { background:var(--soft-fill);border:1px solid var(--line);border-radius:5px;min-width:20px;padding:2px;color:var(--subtle-ink) }
+#openLocator svg,#mapPick svg { width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round }
+#openLocator:hover,#rosterScope:hover,.locator-walk:hover,#locatorFilters button:hover { border-color:var(--accent);color:var(--strong-accent) }
+.roster-search { display:flex;align-items:stretch;gap:6px }
+.roster-search #liveSearch { min-width:0;flex:1;font-size:12px;padding-inline:9px }
+#rosterScope { padding:4px 8px;font-size:12px;background:var(--soft-fill) }
+#rosterScope[aria-pressed=true],#locatorFilters button[aria-pressed=true],#mapPick[aria-pressed=true],#chiefPick[aria-pressed=true] {
+  background:var(--accent-soft);border-color:var(--accent);color:var(--strong-accent)
+}
+#officeLocator { width:min(570px,calc(100vw - 24px));padding:18px;overflow:hidden;background:var(--surface);max-height:93dvh }
+#officeLocator[open] { display:flex;flex-direction:column;gap:12px }
+#officeLocator .dialog-head { margin:0;align-items:center }
+#officeLocator #locatorQuery { flex:none;font-size:16px;color:var(--ink);background:var(--soft-fill);border-color:var(--line);padding:12px 14px }
+#officeLocator #locatorQuery:focus { border-color:var(--accent) }
+#locatorFilters { display:flex;gap:6px;align-items:center }
+#locatorFilters button { min-height:34px;padding:4px 16px }
+#locatorCount { margin-left:auto;font-size:12px;color:var(--subtle-ink) }
+#locatorResults { height:clamp(160px,51dvh,430px);min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin }
+.locator-row { display:flex;align-items:center;gap:4px;border-radius:12px;padding:0 8px 0 0 }
+.locator-row:hover,.locator-row:focus-within { background:var(--soft-fill) }
+#officeLocator:has(#locatorQuery:focus) .locator-row.selected { background:var(--accent-soft) }
+.locator-go { flex:1;min-width:0;display:flex;gap:11px;align-items:center;padding:10px 8px;background:none;border:0;color:var(--ink);border-radius:10px;text-align:left }
+.locator-go:focus-visible,.locator-walk:focus-visible { outline-offset:-2px }
+.locator-badge { width:38px;height:38px;flex:none;display:grid;place-items:center;background:color-mix(in srgb,var(--surface),var(--tint) 32%);border-radius:12px;font-size:14px;font-weight:700 }
+.locator-copy { flex:1;min-width:0 }
+.locator-copy b,.locator-copy small { display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;line-height:1.55 }
+.locator-copy b { font-size:14px }
+.locator-copy small,.locator-hint,.locator-footer,.locator-empty { font-size:12px;color:var(--subtle-ink) }
+.locator-walk { min-height:36px;padding:4px 11px;color:var(--strong-accent) }
+.locator-footer { display:flex;justify-content:space-between;margin:0;padding-top:10px;border-top:1px solid var(--line) }
+.locator-empty { text-align:center;padding:24px 0 }
+#chiefPick { width:100%;min-height:40px;margin-bottom:10px }
+#walkPlan.walking { background:linear-gradient(to right,var(--strong-accent) var(--progress,0%),transparent 0) left bottom/100% 3px no-repeat,var(--accent-soft) }
+#walkPlan { grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:12px;background:var(--accent-soft);color:var(--ink) }
+.walk-copy { flex:1;min-width:0;line-height:1.45 }
+.walk-copy b,.walk-copy small { display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
+.walk-copy small { font-size:12px;color:var(--subtle-ink) }
+#walkPlan button { min-height:36px;font-size:13px;white-space:nowrap }
+#walkPlan[data-problem=true] b { color:var(--strong-accent) }
+#routeOverlay { position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4 }
+#insetGraphic { touch-action:none }
+#insetGraphic:active { cursor:grabbing }
+#floorInset rect.here { stroke:#217c71;stroke-width:.55;fill:#73bdac42 }
+#floorInset .inset-route { pointer-events:none;fill:none;stroke:#177566;stroke-width:.95;stroke-linejoin:round;stroke-linecap:round }
+#officeScene.picking .world-label.object { visibility:hidden }
+#routeOverlay > path { fill:none;stroke-linecap:round;stroke-linejoin:round }
+.route-edge { stroke:white;stroke-width:7;opacity:.93 }
+.route-line { stroke:#177566;stroke-width:4;stroke-dasharray:9 5 }
+.route-start { fill:#147c6a;stroke:#fff;stroke-width:2.5 }
+.route-mark { fill:#c24e2b;stroke:#fff;stroke-width:2;filter:drop-shadow(0 2px 3px #5b281844) }
+.route-mark circle:first-child { fill:#df57299c }
+.route-mark circle:last-child { fill:white }
+#routeOverlay[hidden],#walkPlan[hidden],#openLocator[hidden] { display:none }
+#officeScene.picking .office-webgl,#officeScene.picking [data-world-id] { cursor:crosshair }
+#officeScene.picking .office-webgl:active { cursor:grabbing }
+#officeScene.picking .chairman-board { pointer-events:none }
+#mapPick svg { width:21px;height:21px }
+#mapPick[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--accent) }
+.hud-collapsed #openLocator :is(span,kbd) { display:none }
+@media(max-width:900px){
+  .overview-fullscreen .company-name-row strong { max-width:calc(100vw - 306px) }
+}
+@media(max-width:630px){
+  #openLocator { padding:0 8px;min-height:36px;gap:5px }
+  #openLocator kbd,.locator-footer span { display:none }
+  .overview-fullscreen .company-name-row strong { max-width:calc(100vw - 246px) }
+  #officeLocator { padding:13px }
+  #locatorFilters button { padding:4px 12px;min-height:37px }
+  .locator-row { padding-right:4px }
+  .locator-go { gap:8px;padding-inline:5px }
+  .locator-walk { padding-inline:8px }
+  #walkPlan { gap:5px;padding:6px }
+  #walkPlan button { padding:4px 9px;font-size:12px }
+  .walk-copy b { font-size:12px }
+  .walk-copy small { font-size:11px;white-space:normal }
+}
+@media(max-width:460px){
+  #openLocator span,.locator-row:has(.locator-walk) .locator-hint { display:none }
+  .overview-fullscreen .company-name-row strong { max-width:calc(100vw - 172px) }
+}
+@container (max-width:370px){
+  #floorInset svg { width:clamp(92px,100cqw - 188px,150px) }
+}
+@media(max-width:375px){
+  #directorBar [data-floor-nav="屋顶"] span { display:none }
+  #walkPlan button { padding:4px 7px }
+  .walk-copy b { white-space:normal;overflow-wrap:anywhere }
+}
+@media(min-width:901px){
+  #directorBar:has(#walkPlan:not([hidden])) { max-height:none }
+}
+@media(max-height:490px){
+  #officeLocator[open] { gap:6px;padding:10px }
+  #officeLocator .locator-footer { display:none }
+  #officeLocator #locatorQuery { padding-block:7px }
+}

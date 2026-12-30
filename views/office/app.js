@@ -1,3 +1,5 @@
+import { Waypoint } from "./wayfinding.js";
+import { createLocator, officeDirectory } from "./office-locator.js";
 import { createCustomTour } from "./custom-tour.js";
 import { interactions, availableForAction, participantsFor } from "./office-actions.js";
 import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, renderRoster } from "./team-tools.js";
@@ -323,6 +325,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
     document.body.classList.toggle("reduce-motion", state.reduced_motion);
   }
   function setHudCollapsed(value) {
+    if(value && waypoint?.picking)waypoint.cancel();
     hudCollapsed = Boolean(value);
     document.body.classList.toggle("hud-collapsed", hudCollapsed);
     const button = $("focusMode");
@@ -490,7 +493,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       else {
         const pos=renderer3d?.positions.chairman,here=pos&&renderer3d.locationAt(pos);
         const place=here?.location?.label||sceneInfo(here?.scene||chairman.scene||chairman.scene_id).short;
-        const activity=renderer3d&&!$("chairmanTourStop").disabled?"巡楼中":chairmanDriving?"操控中":
+        const activity=renderer3d&&!$("chairmanTourStop").disabled?(waypoint?.walking?"步行中":"巡楼中"):chairmanDriving?"操控中":
           renderer3d?.chairmanWalking?"行走中":labels[chairman.status]||chairman.status||"待命";
         status.textContent=activity+(place?" · "+place:"");
       }
@@ -528,7 +531,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       const touring=renderer3d&&!$("chairmanTourStop").disabled;
       return {id,name:chairman?.name||"虚拟董事长",meta:"董事长 · 虚拟角色",
         task:touring?$("chairmanTourProgress").textContent:chairmanDriving?"正在亲自操控":chairman?.current_task||chairman?.task||"正在观察公司",
-        status:touring?"巡楼中":labels[chairman?.status]||chairman?.status||"待命",scene:liveLocation||place.label||"公司",icon:"♛",chairman:true};
+        status:touring?(waypoint?.walking?"步行中":"巡楼中"):labels[chairman?.status]||chairman?.status||"待命",scene:liveLocation||place.label||"公司",icon:"♛",chairman:true};
     }
     const person=state?.employees?.find(item=>item.id===id);
     if(person) {
@@ -552,7 +555,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
     $("focusObjectScene").textContent=focus.scene;
     $("focusProfile").hidden=$("focusLocate").hidden=!focus.person;
     $("focusInteract").hidden=!focus.person||!availableForAction(focus.person);
-    $("focusPatrol").hidden=!focus.id||Boolean(focus.person?.scene_route)||["meeting","thinking"].includes(focus.person?.status);
+    $("focusPatrol").hidden=!focus.id||(focus.chairman&&!$("chairmanTourStop").disabled)||Boolean(focus.person?.scene_route)||["meeting","thinking"].includes(focus.person?.status);
     $("focusSpeak").hidden=!focus.chairman;
     $("focusAssignTask").hidden=!isModel(focus.person);
     $("focusObjectTask").title=focus.task;
@@ -594,6 +597,26 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
     if(matchMedia("(max-width:900px)").matches)$(renderer3d?"directorBar":"officeScene").scrollIntoView({block:"start"});
   }
 
+  let locator, waypoint, scopeLocal=false;
+  function updateDirectory(){
+    const directory=renderer3d?.state?officeDirectory(renderer3d,sceneDirectory(),sceneFloorKey,focusedScene,focusedFloor):null;
+    const scope=$("rosterScope"), hasArea=Boolean(directory?.level);
+    scope.hidden=!hasArea;
+    if(!hasArea)scopeLocal=false;
+    if(hasArea){
+      const label=directory.room?.short||directory.level;
+      const title="只看"+label+"的同事，共 "+directory.locals.size+" 人";
+      if(scope.title!==title){
+        scope.title=title; scope.setAttribute("aria-label",title);
+        scope.textContent=(directory.room?"本房间":"本层")+" "+directory.locals.size;
+      }
+      scope.setAttribute("aria-pressed",String(scopeLocal));
+    }
+    const activity=id=>renderer3d?.activityFor?.(id);
+    renderRoster(state,$("followEmployee").value,activity,directory,scopeLocal);
+    locator?.refresh(state,directory,activity,seatLabel);
+  }
+
   function renderLive(){
     if(!state)return;
     const enabled=state.autonomy!==false;
@@ -609,7 +632,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
     $("liveHint").hidden=!hint;$("liveHint").textContent=hint;
     $("quickTask").disabled=!state.employees.some(isModel);
     $("quickTask").title=$("quickTask").disabled?"先添加一位模型员工":"给模型员工派任务";
-    renderRoster(state,$("followEmployee").value,id=>renderer3d?.activityFor?.(id));
+    updateDirectory();
   }
 
   function renderCommandHint(){
@@ -643,7 +666,8 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       };
     });
     $("bossTarget").onchange=renderCommandHint;
-    $("liveSearch").oninput=renderLive;
+    $("liveSearch").oninput=updateDirectory;
+    $("rosterScope").onclick=()=>{scopeLocal=!scopeLocal;updateDirectory();};
     $("liveRoster").onclick=event=>{
       const id=event.target.closest("[data-watch]")?.dataset.watch;
       if(id)watchEmployee(state.employees.find(p=>p.id===id));
@@ -749,6 +773,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       button.addEventListener("click",e=>{ if(e.detail===0&&chairmanDriving) renderer3d?.stepChairman(...driveDirections[button.dataset.drive]); });
     }
     window.addEventListener("keydown",e=>{
+      if(e.key==="Escape"&&waypoint?.picking&&!document.querySelector("dialog[open]")){ e.preventDefault();waypoint.cancel();return; }
       if(e.key==="Escape"&&renderer3d?.chairmanTour&&!document.querySelector("dialog[open]")){ e.preventDefault(); renderer3d.stopChairmanTour(); return; }
       if(!chairmanDriving||e.defaultPrevented||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||document.querySelector("dialog[open]")) return;
       if(e.key==="Escape"){ e.preventDefault(); setChairmanDriving(false); return; }
@@ -966,7 +991,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
     if (name!=="overview"){
       setHudCollapsed(false);
       if(chairmanDriving)setChairmanDriving(false,false);
-      renderer3d?.stopChairmanTour();
+      waypoint?.cancel(); renderer3d?.stopChairmanTour();
     }
     activeTab = name;
     document.body.classList.toggle("overview-fullscreen", name === "overview");
@@ -1325,6 +1350,20 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
   }
   function wire() {
     wireChairmanDriving(); wireDeck();
+    locator=createLocator({
+      go:({room,person})=>{
+        waypoint?.cancel();
+        if(room)focusBuildingScene(room.id);
+        else if(person.id==="chairman"){changeDeck("chief");followChairman();}
+        else watchEmployee(person);
+        if(matchMedia("(max-width:900px)").matches)$("directorBar").scrollIntoView({block:"start"});
+      },
+      plan:room=>waypoint?.planRoom(room.viewId)
+    });
+    $("openLocator").onclick=()=>{
+      if(editing)return toast("请先完成装修");
+      locator.open();updateDirectory();
+    };
     // Let the canvas consume right-drag, while suppressing native menus and mouse gestures.
     const scene=$("officeScene");
     for(const type of ["mousedown","mousemove","mouseup","contextmenu","auxclick"]){
@@ -1448,6 +1487,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       focusBuildingFloor(floor);
     });
     $("roomJump").onchange=event=>{
+      if(waypoint?.picking&&event.target.value){waypoint.planRoom(viewSceneId(event.target.value));return;}
       if(event.target.value){focusBuildingScene(event.target.value);revealMobileEditingCanvas();}
       else focusBuildingScene("overview");
     };
@@ -1544,6 +1584,8 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
       if(chairmanDriving) return;
       if(event.target.closest?.("input, textarea, select, [contenteditable], dialog")) return;
       const key=event.key.toLowerCase(), tabs={"1":"overview","2":"team","3":"workbench","4":"settings","5":"activities"};
+      if(activeTab==="overview"&&!event.repeat&&key==="g"&&waypoint){event.preventDefault();$("mapPick").click();return;}
+      if(activeTab==="overview"&&!event.repeat&&key==="/"&&!$("openLocator").hidden){event.preventDefault();$("openLocator").click();return;}
       if(tabs[event.key]){event.preventDefault();setTab(tabs[event.key],true);return;}
       if(key==="r"){event.preventDefault();renderer3d?.reset();focusBuildingScene("overview");addRecentAction("重置 3D 视角","⌖");return;}
       if(key==="f"){event.preventDefault();const focus=currentFocus();if(focus.id){if(focus.chairman)followChairman();else locateEmployee(focus.person);}else toast("先在镜头跟随中选择对象");return;}
@@ -1614,7 +1656,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
           renderer3d=window.CompanyOffice3D.create($("officeScene"),{
             onEmployee:id=>{ if(id==="chairman"){changeDeck("chief");followChairman();}else watchEmployee(state.employees.find(p=>p.id===id)); },
             onEmployeeActivity:()=>{if(activeTab==="overview")renderFocusCard();},
-            onMapRoom:room=>focusBuildingScene(canonicalSceneId(room)),
+            onMapRoom:room=>waypoint?.picking?waypoint.planRoom(room):focusBuildingScene(canonicalSceneId(room)),
             onFreeMap:(floor,camera)=>{
               const previous=$("followEmployee").value;
               if(previous==="chairman"||state.employees.some(p=>p.id===previous&&!["off","away"].includes(p.status)))
@@ -1630,7 +1672,7 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
               if(area)$("followSceneLabel").textContent=(area.room?sceneInfo(area.room).label:area.floor)+" · 自由浏览";
               else if(focusedFloor)$("followSceneLabel").textContent=focusedFloor+" 完整视图";
               else $("followSceneLabel").textContent=focusedScene==="overview"?"全景视角":sceneInfo(focusedScene).label+"视角";
-              renderBuildingScenes();renderChairmanBoard();renderSceneNavigation();
+              renderBuildingScenes();renderChairmanBoard();renderSceneNavigation();updateDirectory();
             },
             onSeat:seat=>seatClick(seat),
             onObject:activateSceneObject,
@@ -1644,13 +1686,18 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
             },
             onFirstPersonChange:syncChairmanView,
             onStatus:message=>{ if (chairmanDriving&&renderer3d?.lost) setChairmanDriving(false,false); toast(message); },
-            onChairmanTour:({result,index,total,scene,arrived})=>{
-              const running=result==="running";
+            onChairmanTour:({result,index,total,scene,arrived,kind,label})=>{
+              const running=result==="running",walking=kind==="walk";
+              if(walking)waypoint.progress(result,label);
+              $("chairmanTourStop").textContent=walking&&running?"停止步行":"停止巡楼";
+              $("quickPatrol").disabled=running;
               customTourControls?.setRunning(running);
               $("chairmanTourStop").disabled=!running;
               $("chairmanTourPreset").disabled=running;
               const name=sceneInfo(scene).short;
-              $("chairmanTourProgress").textContent=running
+              $("chairmanTourProgress").textContent=walking
+                ? running?"步行前往 "+label:result==="complete"?"已到达 "+label:result==="occupied"?"落点有人，已在附近停下":"步行已停止"
+                : running
                 ? `第 ${index} / ${total} 站 · ${arrived?"已到":"前往"}${name}`
                 : result==="complete"?`巡楼完成 · 共 ${total} 站`:"巡楼已停止，可以亲自接管或重新开始。";
               if(!running&&document.activeElement===$("chairmanTourStop")) $("chairmanTourStart").focus();
@@ -1680,6 +1727,20 @@ import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, r
           setSceneArtStyle(savedSceneArtStyle());
           renderSceneNavigation();
           $("directorBar").hidden=false;
+          $("openLocator").hidden=false;
+          waypoint=renderer3d.waypoint=new Waypoint(renderer3d,{
+            info:sceneInfo,floor:focusBuildingFloor,toast,
+            follow:followChairman,
+            prepare:()=>{
+              if(hudCollapsed)setHudCollapsed(false);
+              if(chairmanDriving)setChairmanDriving(false,false);
+            }
+          });
+          $("chiefPick").hidden=false;
+          setInterval(()=>{
+            if(!hidden && activeTab==="overview" && renderer3d && ($("officeLocator").open || (!$("panel-live").hidden && !hudCollapsed)))
+              updateDirectory();
+          },1000);
           $("followTools").hidden=false;
           $("flatTeamOfficeControl").hidden=true;
           $("chairmanDrive").hidden=false;

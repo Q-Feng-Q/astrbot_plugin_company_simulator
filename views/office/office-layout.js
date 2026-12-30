@@ -109,6 +109,39 @@ export function seatObstacles(layout) {
     return [x,z,z+.85*seatFacing(id)];
   });
 }
+// Expand once for an actor's body. Route simplification checks the entire
+// segment against these rectangles, including corners between two grid samples.
+const padded = ([left,right,top,bottom],r) => [left-r,right+r,top-r,bottom+r];
+const collisionBox = (x,z,w,d) => padded([x-w/2,x+w/2,z-d/2,z+d/2],.31-1e-8);
+const fixedBarriers=SOLIDS.map((rects,floor)=>[
+  ...rects.map(rect=>padded(rect,.31)),
+  ...(floor ? [padded(ATRIUM,.4)] : [
+    ...[41,44.1,47.2,50.3].map(x=>collisionBox(x,14.8,2.12,2.05)),
+    ...parked.map(z=>collisionBox(-10,z,4.6,1.47))
+  ]),
+  ...(floor===3 ? [padded(mechanical,.4)] : [])
+]);
+export function floorBarriers(seats) {
+  const barriers=fixedBarriers.slice();
+  barriers[1]=[...barriers[1],...seats.flatMap(([x,z,chair])=>[
+    collisionBox(x,z,1.48,.87),collisionBox(x,chair,.57,.54)
+  ])];
+  return barriers;
+}
+
+export function clearSegment(a,b,barriers) {
+  const x=a[0],z=a[2],dx=b[0]-x,dz=b[2]-z;
+  const west=Math.min(x,b[0]),east=Math.max(x,b[0]),north=Math.min(z,b[2]),south=Math.max(z,b[2]);
+  for(const box of barriers){
+    if(east<box[0]||west>box[1]||south<box[2]||north>box[3])continue;
+    // Intersect the two time intervals in which the segment is inside each slab.
+    const enterX=dx?(box[dx>0?0:1]-x)/dx:0, leaveX=dx?(box[dx>0?1:0]-x)/dx:1;
+    const enterZ=dz?(box[dz>0?2:3]-z)/dz:0, leaveZ=dz?(box[dz>0?3:2]-z)/dz:1;
+    if(Math.max(0,enterX,enterZ)<=Math.min(1,leaveX,leaveZ))return false;
+  }
+  return true;
+}
+
 // Use the same local rectangles as core.seat_footprints. The backend supplies
 // each room's fixed clearance zones and validates the final save as well.
 export function placementConflict(seat,pos,layout,clearances={}) {

@@ -1,4 +1,5 @@
-import { FLOOR_Y, seatFacing, seatScene } from "./office-layout.js";
+import { FLOOR_Y, seatFacing, seatScene, clearSegment, floorIndex } from "./office-layout.js";
+import { scheduleGroup, scheduleTrip } from "./group-walk.js";
 import { interactions } from "./office-actions.js";
 
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
@@ -139,13 +140,16 @@ export class EmployeeMotion {
       const p=view.positions[other];
       if(other!==id&&p&&Math.abs(p[1]-pos[1])<.6&&Math.hypot(pos[0]-p[0],pos[2]-p[2])<1.55)peers.push(p);
     }
-    const boss=view.positions.chairman;
+    const boss=id!=="chairman"&&view.positions.chairman;
     if(boss&&Math.abs(pos[1]-boss[1])<.6&&Math.hypot(pos[0]-boss[0],pos[2]-boss[2])<1.55)peers.push(boss);
     const offset=record.offset||[0,0];
     if(!peers.length&&Math.hypot(...offset)<.02)return;
     const safe=(a,b)=>{
-      for(const t of [.33,.66,1])if(!view.walkable(pos[0]+a*t,pos[2]+b*t,pos[1]))return false;
-      return true;
+      const next=[pos[0]+a,pos[1],pos[2]+b], blockers=view.barriers[floorIndex(pos[1])];
+      if(!view.walkable(next[0],next[2],pos[1])||!clearSegment(pos,next,blockers))return false;
+      const current=view.positions[id];
+      // A sidestep around a person must not cut through the corner behind them.
+      return !current||current[1]!==pos[1]||clearSegment(current,next,blockers);
     };
     let best=[0,0],cost=Infinity;
     for(const step of [0,.32,-.32,.64,-.64,.89,-.89]){
@@ -176,20 +180,55 @@ export class EmployeeMotion {
     this.paths.set(cacheKey,path);
     return path;
   }
+  formation(people) {
+    // Approach the atrium from the side of the actual staircase/lift exit.
+    // Colleagues stand in the same row in the order they can enter it.
+    const slots=new Map();
+    for(let i=0;i<people.length;i+=6){
+      const row=people.slice(i,i+6).map(p=>{
+        const origin=this.view.positions[p.id]||workstation(this.view,p).position;
+        const target=[26,FLOOR_Y[0],19];
+        const approach=this.path(origin,target);
+        const entry=approach?.points.findLast(point=>point[1]===target[1]&&Math.abs(point[0]-26)>=4)||origin;
+        const side=entry[0]<26?-1:1;
+        return {id:p.id,side,distance:approach?.length||0};
+      });
+      row.sort((a,b)=>a.side-b.side || a.side*(a.distance-b.distance));
+      row.forEach(({id,side},j)=>slots.set(id,{side,slot:i+j}));
+    }
+    return slots;
+  }
   start(key,people) {
     const action=interactions[key], tracks=new Map();
     let outbound=0,inbound=0;
+    const formation=["photo","celebrate"].includes(key)&&people.length>2?this.formation(people):null;
     for(const [i,p] of people.entries()){
-      const home=workstation(this.view,p), place=activityPlace(this.view,p,key,i,people.length);
+      const slot=formation?.get(p.id);
+      const home=workstation(this.view,p), place=activityPlace(this.view,p,key,slot?.slot??i,people.length);
       const origin=this.view.positions[p.id]||home.position;
-      const out=this.path(origin,place.position);
-      if(!out)return null;
-      const back=nearby(origin,home.position)?track([...out.points].reverse()):this.path(place.position,home.position);
+      // Turn into the row outside the formation. The strip across the atrium
+      // between these two aisle points contains no tables or planters.
+      const entry=slot?[26+slot.side*4.3,place.position[1],place.position[2]]:place.position;
+      const approach=this.path(origin,entry);
+      if(!approach)return null;
+      const out=slot?track([...approach.points,place.position]):approach;
+      let back;
+      if(nearby(origin,home.position))back=track([...out.points].reverse());
+      else{
+        back=this.path(entry,home.position);
+        if(slot&&back)back=track([place.position,...back.points]);
+      }
       if(!back)return null;
       const going=duration(out,3.95), returning=duration(back,3.95);
-      const stagger=people.length>2&&action.room?i*245:0;
-      tracks.set(p.id,{out,back,place,home,going,returning,index:i,stagger});
-      outbound=Math.max(outbound,going+stagger);inbound=Math.max(inbound,returning+stagger);
+      tracks.set(p.id,{out,back,place,home,going,returning,index:i,stagger:0,returnStagger:0});
+    }
+    if(tracks.size>1&&action.room){
+      scheduleGroup(tracks,false);
+      scheduleGroup(tracks,true);
+    }
+    for(const t of tracks.values()){
+      outbound=Math.max(outbound,t.going+t.stagger);
+      inbound=Math.max(inbound,t.returning+t.returnStagger);
     }
     const durationMs=action.duration;
     const started=performance.now();
@@ -197,10 +236,10 @@ export class EmployeeMotion {
       arrive:started+outbound,leave:started+outbound+durationMs,ends:started+outbound+durationMs+inbound};
   }
   manual(person,action,now) {
-    const {key}=action,{out,back,place,home,going,returning,index,stagger}=action.tracks.get(person.id);
+    const {key}=action,{out,back,place,home,going,returning,index,stagger,returnStagger}=action.tracks.get(person.id);
     const performing=now>=action.arrive && now<action.leave, returningHome=now>=action.leave;
     const path=returningHome?back:out, target=returningHome?home:place;
-    const duration=returningHome?returning:going, elapsed=now-(returningHome?action.leave:action.started)-stagger;
+    const duration=returningHome?returning:going, elapsed=now-(returningHome?action.leave+returnStagger:action.started+stagger);
     if(elapsed<0)return {...(returningHome?place:home),position:path.points[0],key:"",side:index,
       walking:false,manual:true,progress:0,title:returningHome?"准备返回":"准备出发",line:""};
     const progress=duration?clamp(elapsed/duration):1, walking=progress<1;
@@ -253,26 +292,31 @@ export class EmployeeMotion {
       if(record.trip?.signature!==signature) {
         const path=view.motion?this.path(current,target.position):track([target.position]);
         const speed=person.persona_id==="practical"?3.8:person.persona_id==="focused"?3.05:3.35;
-        record.trip={signature,path,started:now,duration:path?duration(path,speed):0};
+        const trip={signature,path,started:now,duration:path?duration(path,speed):0};
+        scheduleTrip(trip,record,this.staff,now);
+        record.trip=trip;
       }
       const trip=record.trip, fraction=trip.duration&&view.motion?clamp((now-trip.started)/trip.duration):1;
-      const walking=fraction<1, position=trip.path?.sample(fraction)||current;
-      if(patrol&&!walking&&!record.depart)record.depart=now+1800;
+      const queued=view.motion&&now<trip.started;
+      const walking=!queued&&fraction<1, position=trip.path?.sample(fraction)||current;
+      if(patrol&&!queued&&!walking&&!record.depart)record.depart=now+1800;
       let title=waiting?"在工位看资料，等待空位":person.current_task, line=waiting?"":routine?.line||"";
-      if(!trip.path){key="";line="";title="通道受阻，等待通行";}
+      if(queued){key="";line="";title="让同事先过，稍后出发";}
+      else if(!trip.path){key="";line="";title="通道受阻，等待通行";}
       else if(walking){
         title=target.room===home.room?"正在返回工位":routine?.partner_id?"前往"+roomName(target.room)+" · "+routine.title:
           "正在前往"+roomName(target.room);
         line="";key="";
       }
-      if(routine?.partner_id && !walking && !waiting && trip.path){
+      if(routine?.partner_id && !queued && !walking && !waiting && trip.path){
         const partner=this.staff.get(routine.partner_id)?.frame;
         if(!partner||partner.walking||partner.manual||partner.room!==target.room||distance(partner.position,position)>1.4){
           title="等待同事碰面";key="";line="";
         }
       }
       const progress=view.motion?((now-trip.started-trip.duration)%7000)/7000:0;
-      frame={...target,key,side,position,walking,title,line,progress,manual:false};
+      const pose=queued?(record.frame||home):target;
+      frame={...target,seatDrop:pose.seatDrop,yaw:pose.yaw,key,side,position,walking,title,line,progress,manual:false};
     }
     this.avoidPeople(id,record,frame,now);
     const before=record.frame;

@@ -15,7 +15,7 @@ if __package__:
 else:  # Standalone local preview.
     from daily_life import NPC_TEMPLATES, PERSONAS, routines
 
-VERSION = "0.9.1"
+VERSION = "0.9.2"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
