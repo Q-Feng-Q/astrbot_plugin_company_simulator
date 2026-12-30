@@ -1,0 +1,167 @@
+/* The live scene and the active tool share a viewport. Keep hidden panels out of layout. */
+:root {
+  --subtle-ink: color-mix(in srgb,var(--muted),var(--ink) 30%);
+  --strong-accent: color-mix(in srgb,var(--accent),var(--ink) 46%);
+  --soft-fill: color-mix(in srgb,var(--surface),var(--page-bg) 72%);
+}
+#directorBar .campus-nav { display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,24%);align-items:center;gap:8px }
+#directorBar #campusFloors { gap:5px;padding:0;overflow:visible }
+#directorBar #campusFloors button { padding:6px 8px;min-height:38px }
+#roomJump { width:100%;font-size:13px;min-height:38px;font-weight:600 }
+#directorBar .scene-view-level { color:var(--strong-accent);font-size:11px;letter-spacing:0 }
+#directorBar .scene-navigation button { font-size:12px;min-height:32px }
+#directorBar .scene-breadcrumb { scrollbar-width:none }
+#directorBar #sceneOverview { display:none }
+#tab-overview .control-deck { padding:0 14px 14px;border-radius:16px;align-self:stretch;min-height:0 }
+.deck-tabs,.interaction-groups { display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px }
+.deck-tabs { position:sticky;top:0;margin:0 -14px 14px;background:var(--surface);padding:4px 10px 0;border-bottom:1px solid var(--line);z-index:3 }
+.deck-tabs button,.interaction-groups button { background:transparent;color:var(--subtle-ink);font-size:14px;min-height:45px;font-weight:650;border:0;position:relative }
+.deck-tabs button[aria-selected=true] { color:var(--ink);font-weight:800 }
+.deck-tabs button[aria-selected=true]::after { content:"";position:absolute;inset:auto 12% 0;height:3px;background:var(--accent);border-radius:5px 5px 0 0 }
+.deck-tabs button:hover,.interaction-groups button:hover { color:var(--ink) }
+.deck-panel { min-width:0 }
+#tab-overview .deck-panel { padding:0;margin:0;border:none;background:transparent;border-radius:0;box-shadow:none;overflow:visible }
+.deck-heading,.live-tools,.team-actions,.session-actions,.chief-mode,#commandExamples { display:flex;align-items:center;gap:6px;flex-wrap:wrap }
+.deck-heading { justify-content:space-between;font-size:14px;margin-bottom:10px }
+#tab-overview .deck-heading button { width:auto;font-size:12px;min-height:32px;padding:6px 9px }
+#liveOffice,.text-button,#toggleAutonomy { font-weight:650;color:var(--strong-accent) }
+.live-tools { display:grid;grid-template-columns:1.12fr .92fr .92fr;margin-bottom:12px }
+#tab-overview .live-tools button,#tab-overview .chief-mode button { padding:7px 4px;min-width:0;min-height:40px;font-size:13px;border-radius:10px;white-space:normal }
+#tab-overview .live-tools .btn-primary { background:color-mix(in srgb,var(--accent),#341e11 37%);color:white;box-shadow:none }
+#tab-overview .hint,#npcDialog p,#interactionDialog .hint,.employee-dialog .dialog-head p { font-size:12px;color:var(--subtle-ink);line-height:1.6;margin:6px 0 }
+#liveHint { padding:8px;background:var(--soft-fill);border-radius:9px }
+#followTools { display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4px 9px;margin:12px 0 }
+#followTools label { font-size:13px;color:var(--ink);font-weight:650 }
+#followEmployee { width:100%;min-height:37px;font-size:12px }
+#followTools #followSceneLabel { font-size:12px;line-height:1.5;grid-column:1/-1;color:var(--subtle-ink);background:none;padding:2px 0 0;margin:0;text-align:left;white-space:normal }
+#tab-overview #focusCard { margin:10px 0;padding:10px;gap:8px }
+#tab-overview .focus-copy p { font-size:12px;color:var(--subtle-ink);line-height:1.45 }
+#tab-overview #focusObjectTask { color:var(--ink);white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2 }
+#focusObjectName { text-overflow:ellipsis;white-space:nowrap;overflow:hidden }
+#tab-overview .focus-avatar { width:34px;height:36px;font-size:18px;color:var(--strong-accent) }
+#tab-overview .focus-actions { gap:4px;justify-content:flex-start }
+#tab-overview .focus-actions button { flex:auto;min-height:33px;font-size:12px;padding:4px 5px }
+#stopPatrol { width:100%;margin-bottom:10px }
+#panel-live .deck-heading:not(:first-child) { padding-top:11px;border-top:1px solid var(--line);margin:8px 0 }
+#toggleAutonomy { background:var(--soft-fill);border:1px solid var(--line);border-radius:99px;color:var(--subtle-ink) }
+#toggleAutonomy[aria-checked=true] { background:color-mix(in srgb,var(--surface),var(--plant) 13%);color:color-mix(in srgb,var(--ink),var(--plant) 46%);border-color:color-mix(in srgb,var(--surface),var(--plant) 40%) }
+#toggleAutonomy::before { display:inline-block;content:"";width:7px;height:7px;border-radius:100%;background:currentColor;vertical-align:1px;margin-right:5px }
+#liveSearch { width:100%;font-size:13px;background:var(--soft-fill);min-height:37px }
+#liveRoster { display:grid;gap:3px;margin:8px 0;grid-template-columns:minmax(0,1fr) }
+#liveRoster button {
+  display:grid;align-items:center;grid-template-columns:34px minmax(0,1fr) auto;text-align:left;gap:9px;
+  background:none;color:var(--ink);padding:9px 7px;border:1px solid transparent;border-radius:11px;
+}
+#liveRoster button:hover,#npcChoices label:hover { background:var(--soft-fill);border-color:var(--line) }
+#liveRoster button[aria-pressed=true] { background:var(--accent-soft);border-color:var(--accent) }
+.roster-avatar { display:grid;place-items:center;width:34px;height:34px;font-size:15px;font-weight:700;border-radius:11px;color:var(--ink);background:color-mix(in srgb,var(--surface),var(--avatar) 40%);box-shadow:inset 0 -3px 0 color-mix(in srgb,transparent,var(--avatar) 50%);position:relative }
+.roster-avatar::after { position:absolute;content:"";bottom:-1px;right:-2px;width:8px;height:8px;border-radius:50%;border:2px solid var(--surface);background:var(--plant) }
+[data-off=true] .roster-avatar::after { background:var(--muted) }
+.roster-copy { min-width:0 }
+.roster-copy b,.roster-copy small { display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;line-height:1.5 }
+.roster-copy small { color:var(--subtle-ink);font-size:12px;margin-top:1px }
+.roster-tag { font-size:11px;letter-spacing:.02em;border:1px solid var(--line);padding:3px 5px;border-radius:6px;color:var(--subtle-ink);background:var(--surface) }
+#findEmployeeShortcut { width:100%;text-align:center;font-size:13px;padding:10px 0 }
+#tab-overview .chief-mode { display:grid;grid-template-columns:1.4fr 1fr }
+#tab-overview .boss-card .inline-form { margin-bottom:12px }
+#tab-overview .boss-card :is(textarea,input,button,select) { font-size:13px;max-width:100% }
+#tab-overview #commandExamples button,.session-actions button { width:auto;padding:5px 9px;min-height:30px;font-size:12px;color:var(--ink);background:var(--soft-fill);border:1px solid var(--line);border-radius:8px }
+#commandExamples button:hover,.session-actions button:hover { border-color:var(--accent) }
+#tab-overview .interaction-status { margin:0 0 12px }
+#tab-overview .interaction-status :is(b,span,small) { font-size:12px;line-height:1.5;color:var(--ink) }
+#interactionStatusPeople { display:block;max-height:3em;overflow:auto }
+.session-actions { margin-top:7px }
+#tab-overview .chairman-controls-body { min-width:0;grid-template-columns:minmax(0,1fr) }
+#tab-overview #chairmanSayForm { order:-1;margin-top:10px }
+#tab-overview #chairmanTourControls { min-width:0 }
+#tab-overview .chairman-controls-summary span:last-child { max-width:58%;text-align:right }
+#tab-overview summary,#tab-overview .quick-action b { font-size:13px }
+#tab-overview .recent-actions { margin-top:12px }
+#tab-overview .quick-actions { margin-top:14px }
+#tab-overview .quick-action { min-height:42px }
+#tab-overview .control-deck :is(button,select,input):focus-visible { outline-offset:1px;outline-width:2px }
+#tab-overview .office-scene .world-label.person { font-size:12px;cursor:pointer }
+#tab-overview .office-scene .world-label.person { transition:border-color .16s,box-shadow .16s;max-width:min(168px,80%);overflow:visible }
+#tab-overview .office-scene .world-label.person[data-speaking=true] { z-index:4 }
+#tab-overview .office-scene .world-label.person[data-speaking=true]::after {
+  content:attr(data-line);display:block;position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);
+  color:var(--ink);background:var(--surface);padding:7px 11px;max-width:178px;width:max-content;white-space:normal;
+  border:1px solid var(--line);border-radius:12px 12px 12px 3px;font-size:12px;font-weight:500;box-shadow:0 4px 16px #0002;
+}
+
+/* Employee forms and recruitment */
+#employeeDialog,#npcDialog,#interactionDialog { width:min(640px,calc(100vw - 24px));max-height:90dvh;overflow:auto;overscroll-behavior:contain }
+#employeeForm,#npcChoices,.interaction-options { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px }
+#employeeForm > :is(.dialog-head,.hint,.dialog-feedback,.employee-notes,.persona-preview,.dialog-actions) { grid-column:1/-1;margin:0 }
+#employeeForm label,#npcChoices label,.interaction-options label { margin:0;min-width:0;font-size:13px;color:var(--subtle-ink) }
+#employeeForm :is(input,select,textarea),.interaction-options select { font-size:14px;min-height:39px }
+#employeeForm .autonomy-field,.interaction-options .watch-field,#npcChoices label { display:flex;align-items:center;gap:8px;cursor:pointer;align-self:center }
+#employeeForm .autonomy-field { align-self:end;min-height:39px }
+.employee-dialog input[type=checkbox]:not([type=color]) { width:17px;height:17px;flex:none;accent-color:var(--strong-accent);margin:0 }
+.persona-preview,.interaction-groups { padding:11px 13px;background:var(--soft-fill);border:1px solid var(--line);border-radius:11px;font-size:13px }
+.persona-preview p { margin:4px 0 0;color:var(--subtle-ink);line-height:1.6 }
+#employeeForm .dialog-actions,#npcForm .dialog-actions { position:sticky;bottom:-20px;background:var(--surface);padding:12px 0 14px;border-top:1px solid var(--line);z-index:2 }
+#employeeForm .hint,.employee-setup-summary,#workTeamHint { font-size:12px;color:var(--subtle-ink) }
+#npcChoices label { padding:12px 10px;border:1px solid var(--line);border-radius:12px;min-height:100%;line-height:1.5 }
+#npcChoices label:has(input:checked) { background:var(--accent-soft);border-color:var(--accent) }
+#npcChoices label:has(input:disabled) { opacity:.6;cursor:default }
+#npcChoices b { font-size:14px;color:var(--ink) }
+#npcChoices small { font-size:12px;font-weight:400;display:block;margin-top:4px }
+.interaction-groups { padding:4px;margin-top:12px }
+.interaction-groups button { min-height:36px;border-radius:8px;font-size:13px }
+.interaction-groups button[aria-pressed=true] { background:var(--surface);color:var(--ink);box-shadow:0 1px 3px #0002 }
+.interaction-options { grid-template-columns:1fr 1fr auto;align-items:end }
+.interaction-options label:first-child:has(+ [hidden]) { grid-column:span 2 }
+.interaction-options .watch-field { align-self:end;min-height:39px }
+#interactionDialog .interaction-copy b { font-size:14px }
+#interactionDialog .interaction-copy small { font-size:12px;color:var(--subtle-ink) }
+.employee-dialog .dialog-actions button { width:auto;min-width:56px;font-size:13px;min-height:38px;padding:7px 10px }
+.employee-dialog .dialog-head button { width:36px;height:36px;flex:none }
+@media(min-width:901px) {
+  #tab-overview .scene-frame { grid-template-columns:minmax(0,1fr) clamp(296px,24vw,356px) }
+  #tab-overview .scene-card { min-height:0 }
+  #tab-overview .control-deck { scrollbar-gutter:stable }
+}
+@media(min-width:901px) and (max-width:1110px) {
+  #directorBar .campus-nav {grid-template-columns:minmax(0,1fr)}
+  #directorBar .scene-view-level {display:none}
+}
+@media(max-width:900px) {
+  #tab-overview .control-deck { overflow:visible }
+  #tab-overview .office-scene.has-webgl { min-height:255px;height:clamp(255px,43dvh,530px);aspect-ratio:auto }
+  #directorBar .campus-nav { grid-template-columns:minmax(0,1fr) minmax(115px,24%) }
+  #directorBar .campus-floors { grid-template-columns:repeat(6,minmax(0,1fr)) }
+  #directorBar #campusFloors button { min-width:0;padding:4px 2px;min-height:36px;white-space:normal }
+  #tab-overview .deck-tabs { border-radius:15px 15px 0 0 }
+  #liveRoster { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .deck-panel button,#tab-overview .live-tools button { min-height:42px }
+  #tab-overview .deck-heading button { min-height:38px }
+}
+@media(max-width:650px) {
+  #directorBar .campus-nav { display:flex;flex-wrap:wrap;gap:5px }
+  #directorBar .campus-floors { width:100%;grid-template-columns:repeat(6,minmax(0,1fr)) }
+  #directorBar #campusFloors button { font-size:11px;min-height:36px }
+  #directorBar { display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center }
+  #directorBar .campus-nav { display:contents }
+  #directorBar #campusFloors { grid-column:1/-1;gap:3px }
+  #directorBar .scene-breadcrumb { display:none }
+  #directorBar #roomJump { min-height:36px;padding:5px 6px;font-size:12px }
+  #directorBar .scene-navigation { margin:0;display:block }
+  #directorBar .scene-navigation-actions { display:flex;gap:4px }
+  #directorBar .scene-navigation-actions button { padding:4px 7px;min-height:36px;font-size:11px }
+  #tab-overview .control-deck {padding:0 11px 11px}
+  .deck-tabs { margin:0 -11px 10px }
+  #liveRoster,#npcChoices { grid-template-columns:minmax(0,1fr) }
+  #npcChoices label { padding:8px 10px }
+  #employeeForm,.interaction-options { gap:9px }
+  #employeeForm :is(input,select,textarea),.interaction-options select { padding:9px 6px;font-size:13px }
+  .interaction-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .interaction-options .watch-field { grid-column:1/-1;min-height:30px }
+  .employee-dialog .dialog-actions { gap:8px;flex-wrap:wrap }
+  #tab-overview .scene-event { font-size:12px;line-height:1.5;white-space:normal }
+}
+@media(max-width:390px) {
+  #employeeForm { grid-template-columns:minmax(0,1fr) }
+  #employeeDialog,#npcDialog,#interactionDialog { padding:14px }
+  #employeeForm .dialog-actions,#npcForm .dialog-actions { bottom:-14px }
+}

@@ -10,7 +10,12 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-VERSION = "0.8.13"
+if __package__:
+    from .daily_life import NPC_TEMPLATES, PERSONAS, routines
+else:  # Standalone local preview.
+    from daily_life import NPC_TEMPLATES, PERSONAS, routines
+
+VERSION = "0.9.0"
 ID = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 COLOR = re.compile(r"^#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?$")
 DECOS = {"plant", "coffee", "book", "lantern", "photo", "cake",
@@ -25,25 +30,27 @@ LIVE = {"queued", "running", "blocked", "interrupted"}
 MAX_STEP_ATTEMPTS = 20
 STEP_ATTEMPT_LIMIT = f"此任务已达到 {MAX_STEP_ATTEMPTS} 次步骤尝试上限"
 EMPLOYEE_QUOTA_LIMIT = "该员工每日调用额度已用尽"
-EMPLOYEE_MODES = {"model", "bot"}
+EMPLOYEE_MODES = {"model", "bot", "npc"}
+NPC_JOB_ERROR = "NPC 只参与本地日常、互动和巡查，请选择模型员工处理任务或辩论"
 EVENTS = [
-    ("break", "去茶水间接了一杯咖啡"), ("break", "去饮水机接水"),
-    ("away", "暂时离开工位，稍后回来"), ("break", "到窗边伸了个懒腰"),
-    ("idle", "给桌上的绿植浇水"), ("idle", "把散落的便笺整理好了"),
-    ("idle", "擦了擦显示器"), ("idle", "换上了喜欢的桌面壁纸"),
-    ("break", "在茶水间研究今天吃什么"), ("break", "分享了一包小饼干"),
-    ("idle", "找到了一支失踪的笔"), ("idle", "把椅子调到了舒服的位置"),
-    ("idle", "给同事比了个早安手势"), ("idle", "把工牌摆端正了"),
-    ("break", "去茶水间洗杯子"), ("break", "端来一盘切好的水果"),
-    ("idle", "给白板换了一支新笔"), ("idle", "把桌面的线缆理整齐了"),
-    ("idle", "发现窗边的植物长了新叶"), ("break", "和同事聊了两句周末计划"),
-    ("idle", "在便笺上画了一只小猫"), ("idle", "摆正了桌上的相框"),
-    ("break", "在休息区看了会儿窗外"), ("idle", "收到同事送来的小零食"),
-    ("idle", "整理了书架上的几本书"), ("idle", "把会议室椅子推回原位"),
-    ("break", "为午餐选择纠结了一小会儿"), ("idle", "给新同事指了指茶水间"),
-    ("idle", "找到了昨天记下的灵感"), ("break", "试了试新口味的茶"),
-    ("idle", "给桌面的小摆件换了位置"), ("idle", "把公共白板擦干净了"),
+    ("coffee", "去茶水间接一杯咖啡"), ("water", "去饮水机接水"),
+    ("restroom", "暂时离开工位，稍后回来"), ("stretch", "在工位伸个懒腰"),
+    ("plant", "去中庭给绿植浇水"), ("tidy", "整理散落的便笺"),
+    ("tidy", "擦拭显示器"), ("type", "换上喜欢的桌面壁纸"),
+    ("phone", "研究今天吃什么"), ("snack", "打开一包小饼干"),
+    ("tidy", "找到一支失踪的笔"), ("sit", "调整座椅的高度"),
+    ("wave", "给同事比了个问好手势"), ("check_time", "看了一眼时间"),
+    ("wash", "去洗手间洗手"), ("snack", "吃几口切好的水果"),
+    ("note", "试写新买的笔"), ("tidy", "把桌面的线缆理整齐"),
+    ("plant", "发现中庭的植物长了新叶"), ("wave_phone", "聊了两句周末计划"),
+    ("sketch", "在便笺上画一只小猫"), ("tidy", "摆正桌上的相框"),
+    ("garden", "去露台看一会儿风景"), ("snack", "尝尝同事送来的小零食"),
+    ("archive", "整理书架上的几本书"), ("print", "去取刚打印的资料"),
+    ("think", "为午餐选择纠结了一会儿"), ("parcel", "去收发区拿包裹"),
+    ("read", "找到昨天记下的灵感"), ("water", "试试新口味的茶"),
+    ("tidy", "给桌面的小摆件换个位置"), ("walk", "到中庭散散步"),
 ]
+OUTINGS = {"coffee", "water", "restroom", "plant", "snack", "wash", "garden", "archive", "print", "parcel", "walk"}
 
 # 董事长可移动到的真实公司场景。坐标是 3D 场景使用的逻辑位置，前端可以按楼层
 # 重新投影；保存 scene ID 后即使更换视角或主题也不会丢失位置。
@@ -221,13 +228,14 @@ def default_state():
               ("阿蓝", "工程师", "#7ea9d5"), ("糖糖", "运营", "#d58eb2")]
     return {"schema_version": 3, "revision": 0, "company_name": "小小机器人公司",
             "theme_id": "cozy_studio", "mode": "auto", "paused": False,
-            "random_events": True, "reduced_motion": False, "ambience": "natural",
+            "random_events": True, "autonomy": True, "reduced_motion": False, "ambience": "natural",
             "layout": default_layout(), "layout_version": LAYOUT_VERSION, "decorations": {"desk-1": "plant", "desk-2": "coffee", "desk-3": "book"},
             "building": default_building(), "chairman": default_chairman(),
             "scene_undo": [], "scene_redo": [], "requests": [], "patrols": {},
             "employees": [{"id": f"employee-{i+1}", "name": n, "title": t,
                            "seat_id": SEATS[i * 7], "color": c, "provider_id": "", "bot_id": "",
-                           "agent_mode": "model",
+                           "agent_mode": "model", "autonomous": True,
+                           "persona_id": ("steady", "creative", "focused", "social")[i],
                            "personality": "友善、简洁，认真说明依据", "department": "创意工作室"}
                           for i, (n, t, c) in enumerate(people)],
             "policy": {"timezone": "Asia/Shanghai", "start": "09:00", "end": "18:00",
@@ -333,6 +341,11 @@ class Company:
                         if isinstance(employee, dict):
                             employee.setdefault("bot_id", "")
                             employee["agent_mode"] = employee_mode(employee.get("agent_mode"), employee.get("bot_id"))
+                            if employee["agent_mode"] == "npc":
+                                employee.update(bot_id="", provider_id="")
+                            if text(employee.get("persona_id")) not in PERSONAS:
+                                employee["persona_id"] = "custom"
+                            employee.setdefault("autonomous", True)
                 for job in self.jobs():
                     if job["status"] == "running":
                         job.update(status="interrupted", reason="插件重启中断，请手动重试；已完成步骤保留")
@@ -388,6 +401,9 @@ class Company:
         return "judge" if step >= job["rounds"] * 2 else "pro" if step % 2 == 0 else "con"
 
     def gate(self, job):
+        participants = job.get("roles", {}).values() if job.get("kind") == "meeting" else [job.get("employee_id")]
+        if any(p["agent_mode"] == "npc" and p["id"] in participants for p in self.state["employees"]):
+            return NPC_JOB_ERROR
         if job.get("attempts", 0) >= MAX_STEP_ATTEMPTS:
             return STEP_ATTEMPT_LIMIT
         s = self.state; p = s["policy"]; local = self.local_time()
@@ -411,6 +427,7 @@ class Company:
         return ""
 
     def reserve(self, job, person):
+        self.model_person(person["id"])
         reason = self.gate(job)
         if reason:
             raise ValueError(reason)
@@ -439,12 +456,23 @@ class Company:
             self.state = original
             raise
 
+    def has_work(self, person_id):
+        for job in self.jobs():
+            if job["status"] not in LIVE | {"failed", "review", "plan_review"}:
+                continue
+            if job.get("employee_id") == person_id or person_id in job.get("roles", {}).values():
+                return True
+            if job["status"] == "plan_review" and any(step["employee_id"] == person_id for step in job["plan"]):
+                return True
+        return False
+
     def employee(self, raw):
         if not isinstance(raw, dict):
             raise ValueError("员工格式不正确")
         person_id = raw.get("id") or uid(); seat = raw.get("seat_id")
-        if not isinstance(person_id, str) or not ID.fullmatch(person_id) or seat not in SEATS:
+        if not isinstance(person_id, str) or not ID.fullmatch(person_id) or person_id == "chairman" or seat not in SEATS:
             raise ValueError("员工或工位编号无效")
+        existing = next((p for p in self.state["employees"] if p["id"] == person_id), {})
         others = [p for p in self.state["employees"] if p["id"] != person_id]
         if any(p["seat_id"] == seat for p in others) or len(others) >= len(SEATS):
             raise ValueError(f"这个工位已被占用，最多容纳 {len(SEATS)} 位员工")
@@ -453,15 +481,49 @@ class Company:
         color = raw.get("color", "#ee9d68")
         if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
             raise ValueError("角色颜色需要六位十六进制颜色")
-        mode = employee_mode(raw.get("agent_mode"), raw.get("bot_id"))
+        mode = employee_mode(raw.get("agent_mode", existing.get("agent_mode")), raw.get("bot_id"))
+        if mode == "npc" and self.has_work(person_id):
+            raise ValueError("该员工还有任务、待确认分工或辩论，请先完成、交接或取消再改为 NPC")
+        persona_id = text(raw.get("persona_id", existing.get("persona_id")), 32, "custom")
+        if persona_id not in PERSONAS:
+            raise ValueError("请选择已有性格或自定义")
+        autonomous = raw.get("autonomous", existing.get("autonomous", True))
+        if not isinstance(autonomous, bool):
+            raise ValueError("自主日常开关值必须是布尔值")
         person = {"id": person_id, "name": text(raw.get("name"), 24, "新同事"),
                   "title": text(raw.get("title"), 24, "员工"), "seat_id": seat, "color": color,
-                  "provider_id": text(raw.get("provider_id"), 160), "bot_id": text(raw.get("bot_id"), 160),
-                  "agent_mode": mode,
-                  "personality": text(raw.get("personality"), 600),
+                  "provider_id": "" if mode == "npc" else text(raw.get("provider_id"), 160),
+                  "bot_id": "" if mode == "npc" else text(raw.get("bot_id"), 160),
+                  "agent_mode": mode, "persona_id": persona_id, "autonomous": autonomous,
+                  "personality": text(raw.get("personality", existing.get("personality")), 600),
                   "department": text(raw.get("department"), 40, "工作室")}
-        self.state["employees"] = others + [person]
+        if existing:
+            if mode == "npc" and existing.get("npc_template"):
+                person["npc_template"] = existing["npc_template"]
+            self.state["employees"][self.state["employees"].index(existing)] = person
+        else:
+            self.state["employees"].append(person)
+        if not autonomous:
+            self.state["life"].pop(person_id, None)
         return person
+
+    def hire_npcs(self, keys):
+        if not isinstance(keys, list) or not keys or any(not isinstance(k, str) or k not in NPC_TEMPLATES for k in keys):
+            raise ValueError("请选择要加入的 NPC")
+        employees = self.state["employees"]
+        hired = {p.get("npc_template") for p in employees}
+        if len(set(keys)) != len(keys) or hired.intersection(keys):
+            raise ValueError("选中的 NPC 已在团队里，请刷新后重新选择")
+        occupied = {p["seat_id"] for p in employees}
+        seats = [seat for seat in SEATS if seat not in occupied]
+        if len(keys) > len(seats):
+            raise ValueError(f"公司还剩 {len(seats)} 个空工位，请减少招募人数")
+        names = []
+        for key, seat in zip(keys, seats):
+            person = self.employee({**NPC_TEMPLATES[key], "seat_id": seat, "agent_mode": "npc"})
+            person["npc_template"] = key
+            names.append(person["name"])
+        self.activity(f"欢迎 {'、'.join(names)} 加入公司（本地 NPC）", "boss")
 
     def bulk_employee_provider(self, raw):
         if not isinstance(raw, dict):
@@ -469,9 +531,10 @@ class Company:
         if any(job["status"] == "running" for job in self.jobs()):
             raise ValueError("有员工正在执行模型步骤，请完成后再批量修改 Provider")
         provider_id = text(raw.get("provider_id"), 160)
-        for person in self.state["employees"]:
+        people = [p for p in self.state["employees"] if p["agent_mode"] != "npc"]
+        for person in people:
             person["provider_id"] = provider_id
-        return len(self.state["employees"]), provider_id
+        return len(people), provider_id
 
     def person(self, person_id):
         person = next((p for p in self.state["employees"] if p["id"] == person_id), None)
@@ -479,10 +542,16 @@ class Company:
             raise ValueError("员工不存在")
         return person
 
+    def model_person(self, person_id):
+        person = self.person(person_id)
+        if person["agent_mode"] == "npc":
+            raise ValueError(NPC_JOB_ERROR)
+        return person
+
     def new_task(self, raw, parent=""):
         if len(self.state["tasks"]) >= 100:
             raise ValueError("任务档案已达到 100 条，请导出并删除旧档案")
-        person = self.person(raw.get("employee_id"))
+        person = self.model_person(raw.get("employee_id"))
         title = text(raw.get("title"), 1000)
         if not title:
             raise ValueError("请输入任务目标")
@@ -603,7 +672,7 @@ class Company:
         if action == "settings":
             if "company_name" in data:
                 s["company_name"] = text(data["company_name"], 40, "小小机器人公司")
-            for key in ("paused", "random_events", "reduced_motion"):
+            for key in ("paused", "random_events", "autonomy", "reduced_motion"):
                 if key in data:
                     if not isinstance(data[key], bool):
                         raise ValueError("开关值必须是布尔值")
@@ -620,14 +689,17 @@ class Company:
         elif action == "employee":
             person = self.employee(data)
             self.activity(f"BOSS 更新了 {person['name']} 的岗位与工位", "boss")
+        elif action == "hire_npcs":
+            self.hire_npcs(data.get("templates"))
         elif action == "bulk_employee_provider":
             count, provider_id = self.bulk_employee_provider(data)
             self.activity(f"BOSS 为 {count} 位员工批量设置了文本 Provider" if provider_id else f"BOSS 清除了 {count} 位员工的文本 Provider", "boss")
         elif action == "remove_employee":
             person = self.person(data.get("id"))
-            if any(j["status"] in LIVE | {"failed", "review", "plan_review"} and (j.get("employee_id") == person["id"] or person["id"] in j.get("roles", {}).values()) for j in self.jobs()):
+            if self.has_work(person["id"]):
                 raise ValueError("员工有未结束的工作，请先完成、交接或取消")
             s["employees"].remove(person)
+            s["life"].pop(person["id"], None)
             s.get("patrols", {}).pop(person["id"], None)
         elif action == "instruction":
             person = self.person(data.get("employee_id"))
@@ -693,7 +765,7 @@ class Company:
             if not isinstance(roles, dict) or set(roles) != {"pro", "con", "judge"}:
                 raise ValueError("请指定正方、反方和裁判")
             for person_id in roles.values():
-                self.person(person_id)
+                self.model_person(person_id)
             if len(set(roles.values())) != 3:
                 raise ValueError("正方、反方、裁判需要三位不同员工")
             title = text(data.get("title"), 500)
@@ -731,7 +803,7 @@ class Company:
             elif op == "handover" and job["kind"] != "meeting" and job["status"] in {"queued", "blocked", "failed", "interrupted"}:
                 if job["attempts"] >= MAX_STEP_ATTEMPTS:
                     raise ValueError(STEP_ATTEMPT_LIMIT)
-                job["employee_id"] = self.person(data.get("employee_id"))["id"]
+                job["employee_id"] = self.model_person(data.get("employee_id"))["id"]
                 job.update(status="queued", reason="")
             elif op == "delete" and job["status"] in {"done", "cancelled", "failed"}:
                 s["meetings" if job["kind"] == "meeting" else "tasks"].remove(job)
@@ -756,14 +828,22 @@ class Company:
             if manual:
                 raise ValueError("日常事件正在冷却或已达到今日上限")
             return False
-        if not manual and (not s["random_events"] or s["ambience"] == "quiet"):
+        if not manual and (not s["random_events"] or not s["autonomy"] or s["ambience"] == "quiet"):
             return False
-        active = {j.get("active_employee") for j in self.jobs() if j["status"] == "running"}
-        people = [p for p in s["employees"] if p["id"] not in active and p["id"] not in s["life"]]
+        active = set(s["patrols"])
+        for job in self.jobs():
+            if job["status"] == "running":
+                active.add(job.get("active_employee"))
+                active.update(job.get("roles", {}).values())
+        people = [p for p in s["employees"] if p["id"] not in active and p["id"] not in s["life"]
+                  and (manual or p.get("autonomous", True))]
         if not people:
+            if manual:
+                raise ValueError("当前没有空闲同事，请稍后再试")
             return False
-        p = secrets.choice(people); status, message = EVENTS[0] if coffee else secrets.choice(EVENTS)
-        s["life"][p["id"]] = {"status": status, "text": message, "until": current + 18}
+        p = secrets.choice(people); key, message = EVENTS[0] if coffee else secrets.choice(EVENTS)
+        s["life"][p["id"]] = {"status": "break" if key in OUTINGS else "idle", "key": key, "text": message,
+                               "since": current, "until": current + (64 if key in OUTINGS else 18), "manual": manual}
         self.activity(f"{p['name']}{message}。", "life", p["id"])
         s["event_count"] += 1
         interval = {"relaxed": 90, "normal": 180, "busy": 600}[s["policy"]["intensity"]]
@@ -785,22 +865,39 @@ class Company:
             self.persist()
 
     def view(self):
-        result = copy.deepcopy(self.state); phase = self.phase(); running = [j for j in self.jobs() if j["status"] == "running"]
+        local = self.local_time()
+        current = local.timestamp()
+        result = copy.deepcopy(self.state); phase = self.phase(local); running = [j for j in self.jobs() if j["status"] == "running"]
+        result["version"] = VERSION
         result["office_open"] = phase != "closed" or bool(running)
         result["lights_on"] = result["office_open"]; result["phase"] = phase
         result["usage_today"] = self.usage_today(); result["warning"] = self.load_warning
+        result["personas"] = {key: {field: profile[field] for field in ("name", "style", "habits", "greeting")}
+                              for key, profile in PERSONAS.items()}
+        result["npc_templates"] = copy.deepcopy(NPC_TEMPLATES)
         for person in result["employees"]:
             active = next((j for j in running if j.get("active_employee") == person["id"]), None)
             meeting = next((j for j in running if person["id"] in j.get("roles", {}).values()), None)
             life = self.state["life"].get(person["id"], {})
+            if life.get("until", 0) <= current or self.state["paused"] or (not self.state["autonomy"] and not life.get("manual")):
+                life = {}
             patrol = self.state.get("patrols", {}).get(person["id"], {})
             person["status"] = ("meeting" if active and active["kind"] == "meeting" else "thinking") if active else "meeting" if meeting else "patrol" if patrol and phase != "closed" else "off" if phase == "closed" else "break" if phase == "lunch" else life.get("status", "idle")
-            person["current_task"] = active["title"] if active else "巡查公司" if patrol else life.get("text", "等待 BOSS 安排")
-            if patrol:
+            person["current_task"] = (active or meeting or {}).get("title") or (
+                "已下班" if person["status"] == "off" else "巡查公司" if patrol else
+                "午休时间" if phase == "lunch" else life.get("text", "在工位待命"))
+            if person["status"] == "patrol":
                 person.update(patrol)
+            elif phase == "open" and life and not (active or meeting):
+                person["routine"] = dict(key=life["key"], title=life["text"], mood="轻松", line="",
+                                         since=life["since"], until=life["until"])
+        plans = routines(self.state, result["employees"], local, phase)
+        for person in result["employees"]:
+            plan = plans.get(person["id"])
+            if plan:
+                person.update(routine=plan, current_task=plan["title"])
         # 董事长是独立于员工编制的特殊角色，可被跟随、移动和发言。
         chairman = result.setdefault("chairman", default_chairman())
-        current = now().timestamp()
         if chairman.get("speech_until", 0) <= current:
             chairman["speech"] = ""
             if chairman.get("status") == "speaking":

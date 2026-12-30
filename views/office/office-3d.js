@@ -3,6 +3,9 @@ import { ATRIUM, BUILDING_BOUNDS, FLOOR_Y, LIFT, PARKING_BOUNDS, ROOM_PLAN, ROOF
 import * as campus from "./office-layout.js";
 import * as details from "./cplus-details.js";
 import { ChairmanTour } from "./chairman-tour.js";
+import { availableForAction, interactions } from "./office-actions.js";
+import { EmployeeMotion, workstation } from "./employee-motion.js";
+import { poseArms, headMotion } from "./employee-poses.js";
 (() => {
   "use strict";
     const color=(hex,fallback="#ffffff")=>{const m=/^#([0-9a-f]{6})/i.exec(hex||fallback)||/^#([0-9a-f]{6})/i.exec(fallback);return [0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)/255);};
@@ -114,6 +117,7 @@ import { ChairmanTour } from "./chairman-tour.js";
   class Renderer {
     constructor(root, callbacks={}) {
       this.root=root;this.callbacks=callbacks;this.positions={};this.people=new Map();this.labels=new Map();this.meshes=[];this.pointers=new Map();this.pixelArt=true;
+      this.employeeMotion=new EmployeeMotion(this);
       this.theta=.48;this.phi=.58;this.zoom=1;this.firstPerson=false;this.firstPersonYaw=0;this.firstPersonPitch=0;this.firstPersonFov=66;this.target=sceneTargets.overview.slice();this.focusScene="overview";this.followId="";this.followScene="";this.visible=true;this.lastFrame=0;this.action=null;this.actorTrips=new Map();this.gaits=new Map();
       this.canvas=document.createElement("canvas");this.canvas.className="office-webgl";this.canvas.tabIndex=0;
       this.canvas.setAttribute("aria-label","3D 办公室。拖动旋转，滚轮或双指缩放；方向键旋转，Home 重置。装修时拖动工位。");
@@ -146,10 +150,26 @@ import { ChairmanTour } from "./chairman-tour.js";
         uniform mat4 uM;
         uniform vec3 uOffset;
         uniform float uYaw;
+        uniform vec3 uHead;
         varying vec4 vC;
         varying vec3 vN,vWorld,vLocal;
         vec3 rotateY(vec3 v){float c=cos(uYaw),s=sin(uYaw);return vec3(c*v.x+s*v.z,v.y,-s*v.x+c*v.z);}
-        void main(){vLocal=aP;vWorld=rotateY(aP)+uOffset;vN=rotateY(aN);vC=aC;gl_Position=uM*vec4(vWorld,1.0);}
+        void main(){
+          vec3 p=aP,n=aN;
+          if(p.y>1.32 && any(notEqual(uHead,vec3(0.0)))){
+            // Turn the head about the neck. Blend the transition at the collar.
+            float w=smoothstep(1.32,1.4,p.y);
+            float s=sin(w*uHead.x),c=cos(w*uHead.x),sy=sin(w*uHead.y),cy=cos(w*uHead.y);
+            mat2 pitch=mat2(c,s,-s,c),turn=mat2(cy,-sy,sy,cy);
+            if((p.z<-.215 && abs(p.y-1.55)<.031)||(p.z<-.083 && p.z>-.11 && abs(p.y-1.529)<.009 && abs(p.x)>.015)){
+              float center=p.z<-.215?1.55:1.529;
+              p.y=mix(p.y,center,uHead.z*.92);
+            }
+            p.y-=1.345;p.yz=pitch*p.yz;p.xz=turn*p.xz;p.y+=1.345;
+            n.yz=pitch*n.yz;n.xz=turn*n.xz;
+          }
+          vLocal=aP;vWorld=rotateY(p)+uOffset;vN=rotateY(n);vC=aC;gl_Position=uM*vec4(vWorld,1.0);
+        }
       `;
       const fragment=`
         #ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -384,6 +404,7 @@ import { ChairmanTour } from "./chairman-tour.js";
         if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(this.program));
       } finally {shaders.forEach(s=>gl.deleteShader(s));}
       this.loc={p:gl.getAttribLocation(this.program,"aP"),n:gl.getAttribLocation(this.program,"aN"),c:gl.getAttribLocation(this.program,"aC"),m:gl.getUniformLocation(this.program,"uM"),offset:gl.getUniformLocation(this.program,"uOffset"),yaw:gl.getUniformLocation(this.program,"uYaw"),light:gl.getUniformLocation(this.program,"uLight"),eye:gl.getUniformLocation(this.program,"uEye"),atrium:gl.getUniformLocation(this.program,"uAtriumMask"),atriumRect:gl.getUniformLocation(this.program,"uAtrium"),roofGlass:gl.getUniformLocation(this.program,"uRoofGlass"),atlas:gl.getUniformLocation(this.program,"uMaterialAtlas"),atlasReady:gl.getUniformLocation(this.program,"uMaterialReady"),pixelArt:gl.getUniformLocation(this.program,"uPixelArt")};
+      this.loc.head=gl.getUniformLocation(this.program,"uHead");
       gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
       gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
       this.meshes=[];this.people.clear();this.staticMeshes=[];this.firstPersonShells=[];this.exteriorMesh=null;this.armMesh=null;this.contactMesh=null;this.signature="";
@@ -456,7 +477,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     seatPosition(seat, layout=this.previewLayout||this.state.layout) {
       return seatWorld(layout[seat],seat);
     }
-    walkable(x,z,y) {return campusWalkable(x,z,y,this.previewLayout||this.state?.layout);}
+    walkable(x,z,y) {return campusWalkable(x,z,y,this.previewLayout||this.state?.layout,this.previewLayout?undefined:this.obstacles);}
     stairFloor([x,y,z]) {
       if(Math.abs(x-3)>.55||z<14.5||z>20.1)return null;
       for(let i=0;i<FLOOR_Y.length-1;i++)if(y>FLOOR_Y[i]+.06&&y<FLOOR_Y[i+1]-.06)return i;
@@ -464,7 +485,7 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     activeFloor() {
       const follow=this.followId&&this.positions[this.followId];
-      if(this.followId==="chairman"&&follow){const flight=this.stairFloor(follow);if(flight!==null)return flight;}
+      if(follow){const flight=this.stairFloor(follow);if(flight!==null)return flight;}
       if(floorTargets[this.focusScene])return floorTargets[this.focusScene].floor;
       return follow?floorIndex(follow[1]):this.focusScene==="overview"?0:floorIndex((sceneTargets[this.focusScene]||sceneTargets.overview)[1]);
     }
@@ -738,35 +759,9 @@ import { ChairmanTour } from "./chairman-tour.js";
       return best;
     }
     destination(person,index) {
-      if(Array.isArray(person.scene_route)&&person.scene_route.length){
-        const route=person.scene_route.map(scene=>persistedSceneToView[scene]||scene).filter(scene=>scenePoints[scene]);
-        if(route.length){
-          const start=Date.parse(person.route_started_at)||Date.now(),duration=Math.max(12,Number(person.route_loop_seconds)||36),segments=Math.max(1,route.length-1);
-          const progress=((Date.now()-start)/1000%duration+duration)%duration/duration*segments,segment=Math.min(segments-1,Math.floor(progress)),blend=progress-segment;
-          const fromId=route[segment],toId=route[Math.min(segment+1,route.length-1)];
-          const from=scenePoints[fromId],to=scenePoints[toId],key=fromId+"→"+toId;
-          this.patrolPaths??=new Map();
-          if(!this.patrolPaths.has(key))this.patrolPaths.set(key,this.chairmanTravelPath(from,to));
-          const path=this.patrolPaths.get(key);
-          if(!path)return from;
-          const lengths=path.slice(1).map((p,i)=>Math.hypot(...sub(p,path[i])));
-          let remaining=blend*lengths.reduce((a,b)=>a+b,0);
-          for(const [i,len] of lengths.entries()){
-            if(remaining<=len)return add(path[i],mul(sub(path[i+1],path[i]),len?remaining/len:1));
-            remaining-=len;
-          }
-          return to;
-        }
-      }
-      if(person.id==="chairman") {
-        return chairmanWorldPosition(person);
-      }
-      if(person.status==="meeting"){
-        const group=this.state.employees.filter(e=>e.status==="meeting"),i=group.findIndex(e=>e.id===person.id);
-        return this.roomSpot("f2-internal-meeting",i);
-      }
-      if(person.status==="break")return this.roomSpot("f1-lounge",index);
-      const pos=this.seatPosition(person.seat_id);return[pos[0],pos[1],pos[2]+.72*seatFacing(person.seat_id)];
+      if(person.id==="chairman")return chairmanWorldPosition(person);
+      if(person.status==="meeting")return this.roomSpot("f2-internal-meeting",index);
+      return workstation(this,person).position;
     }
     rememberChairmanPosition() {
       if(!this.chairmanWalkPosition) return;
@@ -1022,24 +1017,20 @@ import { ChairmanTour } from "./chairman-tour.js";
       }
       return origin;
     }
-    playAction(key) {
-      if(!this.state||!this.motion||this.action)return false;
-      const people=this.actorList().filter(e=>e.id!=="chairman"&&!["off","away"].includes(e.status));
-      if(!people.length)return false;
-      const pair=["chat","highfive","handover"].includes(key),solo=key==="coffee";
-      if(pair&&people.length<2)return false;
-      const definitions={wave:4200,chat:6500,highfive:5000,celebrate:5600,photo:5200,stretch:4300,coffee:5000,brainstorm:6800,handover:5200,sit:4800,lunch:7200,snack:6200,nod:3500,clap:4200,type:5200,phone:4200,wave_phone:5200,read:5600,water:5200,restroom:5000,arrive:5200,leave:5200,yawn:4000,nap:6200,wash:4400,think:4800,plant:5200,tidy:5200,walk:5200};
-      if(!definitions[key])return false;
-      const ids=(pair?people.slice(0,2):solo?[people[Math.floor(Math.random()*people.length)]]:people).map(e=>e.id),positions={};
-      const room={chat:"f1-lounge",handover:"f1-lounge",coffee:"f1-lounge",water:"f1-lounge",snack:"f1-lounge",highfive:"f1-reception",
-        brainstorm:"f2-internal-meeting",celebrate:"f1-reception",photo:"f1-reception",lunch:"f1-cafeteria",restroom:"f1-bathroom",nap:"f1-lounge",plant:"f1-atrium",walk:"f1-atrium",wash:"f1-bathroom",arrive:"f1-reception",leave:"f1-reception"}[key];
-      if(room)ids.forEach((id,i)=>{positions[id]=this.roomSpot(room,i);});
-      const origins=Object.fromEntries(ids.map(id=>[id,(this.positions[id]||this.destination(people.find(person=>person.id===id),people.findIndex(person=>person.id===id))).slice()]));
-      const paths=Object.fromEntries(ids.map(id=>[id,this.chairmanTravelPath(origins[id],positions[id])]));
-      if(ids.some(id=>!paths[id]))return false;
-      const travelDuration=Math.min(2600,definitions[key]*.38);
-      this.action={key,ids,positions,origins,paths,started:performance.now(),duration:definitions[key],travelDuration,returnStarted:0};
-      this.request();return true;
+    playAction(key,ids) {
+      if(!this.state||!this.motion||this.action||!interactions[key])return null;
+      const people=ids.map(id=>this.state.employees.find(e=>e.id===id));
+      if(!people.length||people.some(p=>!p||!availableForAction(p)))return null;
+      this.action=this.employeeMotion.start(key,people);
+      this.request();
+      return this.action;
+    }
+    stopAction() {
+      this.action=null;
+      this.request();
+    }
+    activityFor(id) {
+      return this.employeeMotion.staff.get(id)?.frame;
     }
     update(state,theme={}) {
       // Free-walk coordinates are local to this view. A server room command,
@@ -1052,11 +1043,17 @@ import { ChairmanTour } from "./chairman-tour.js";
         this.actorTrips.delete("chairman");this.chairmanTripDone=false;
       }
       const layoutKey=JSON.stringify(state.layout);
-      if(this.patrolLayout!==layoutKey){this.patrolLayout=layoutKey;this.patrolPaths?.clear();this.roomSpots?.clear();}
+      if(this.patrolLayout!==layoutKey){
+        this.patrolLayout=layoutKey;this.roomSpots?.clear();
+        this.obstacles=campus.seatObstacles(state.layout);
+        this.employeeMotion.reset();
+      }
+      this.employeeMotion.sync(state.employees);
       this.state=state;this.theme=theme;const p=theme.palette||{};this.palette={};
       if(firstChairmanUpdate&&chairman) this.restoreChairmanPosition();
       for(const [k,hex] of Object.entries({wall:"#fffaf0",floor:"#e7d8bd",edge:"#81543c",desk:"#b47b56",plant:"#669578",lamp:"#f5ca68",window:"#c9e5df",accent:"#df916b",surface:"#fffdfa"}))this.palette[k]=color(p[k==="edge"?"desk_edge":k],hex);
       this.motion=!state.reduced_motion&&!matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if(this.action&&(!this.motion||this.action.ids.some(id=>!state.employees.some(p=>p.id===id&&availableForAction(p)))))this.action=null;
       if(this.lost)return;
       this.rebuild();
       const actors=this.actorList();
@@ -1089,7 +1086,11 @@ import { ChairmanTour } from "./chairman-tour.js";
       const label=(key,text,kind,click)=>{wanted.add(key);let el=this.labels.get(key);if(!el){el=document.createElement(kind==="zone"?"span":"button");el.className="world-label "+kind;el.dataset.worldId=key;this.labelLayer.append(el);this.labels.set(key,el);}el.textContent=text;el.onclick=click;return el;};
       for(const [key,text] of sceneCatalog)label(key,text,"zone");
       if(this.editing){for(const seat of Object.keys(this.state.layout)){const el=label(seat,seat.replace("desk-","工位 "),"seat",()=>this.callbacks.onSeat?.(seat));el.onpointerdown=e=>this.pointerDown(e,seat);el.onkeydown=e=>this.nudge(e,seat);}}
-      else for(const e of this.actorList()){if(["off","away"].includes(e.status))continue;const el=label(e.id,e.name+" · "+(statuses[e.status]||e.status),"person",()=>this.callbacks.onEmployee?.(e.id));el.dataset.status=e.status;el.title=e.current_task||e.title;}
+      else for(const e of this.actorList()){
+        if(["off","away"].includes(e.status))continue;
+        const el=label(e.id,e.name,"person",()=>this.callbacks.onEmployee?.(e.id));
+        el.dataset.status=e.status;el.dataset.name=e.name;el.title=e.current_task||e.title;
+      }
       if(!this.editing)for(const [key,item] of Object.entries(objectHotspots)){const el=label(key,item.text,"object",()=>this.callbacks.onObject?.(key));el.title=item.text;el.setAttribute("aria-label",item.text);}
       for(const [key,el] of this.labels)if(!wanted.has(key)){el.remove();this.labels.delete(key);}
     }
@@ -1272,12 +1273,8 @@ import { ChairmanTour } from "./chairman-tour.js";
     }
     render(now) {
       this.resize();const gl=this.gl,p=this.palette||{floor:[.9,.86,.8]};let action=this.action,actionProgress=0;
-      if(action){
-        const elapsed=now-action.started,travel=action.travelDuration,returnDuration=travel;
-        if(elapsed>=action.duration&&!action.returnStarted)action.returnStarted=now;
-        if(action.returnStarted&&now-action.returnStarted>=returnDuration){this.action=null;action=null;actionProgress=0;}
-        else actionProgress=Math.min(1,elapsed/action.duration);
-      }
+      if(action && now>=action.ends)this.action=action=null;
+      if(action)actionProgress=clamp((now-action.arrive)/action.duration,0,1);
       const flash=action?.key==="photo"&&actionProgress>.58&&actionProgress<.64,bg=flash?mix(p.floor,[1,1,1],.88):mix(p.floor,[.86,.90,.93],.68);
       gl.clearColor(...bg,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.state)return;
       this.mvp=this.camera();gl.useProgram(this.program);gl.uniformMatrix4fv(this.loc.m,false,this.mvp);gl.uniform1f(this.loc.light,this.state.lights_on?1:.67);gl.uniform1i(this.loc.pixelArt,this.pixelArt?1:0);
@@ -1319,10 +1316,13 @@ import { ChairmanTour } from "./chairman-tour.js";
       gl.uniform1i(this.loc.roofGlass,0);
       const dt=Math.min(.1,Math.max(.001,(now-(this.lastRender||now))/1000));this.lastRender=now;const arms=empty(),contacts=empty(),t=this.motion?now/1000:0;this.hits=[];
       this.actorList().forEach((e,i)=>{
-        if(["off","away"].includes(e.status))return;const actionIndex=action?.ids.indexOf(e.id)??-1;let dest=this.destination(e,i);if(actionIndex>=0&&action.positions[e.id]){const outbound=action.paths[e.id]||[action.origins[e.id],action.positions[e.id]],returnPath=[...outbound].reverse(),returnProgress=action.returnStarted?clamp((now-action.returnStarted)/action.travelDuration,0,1):0,path=action.returnStarted?returnPath:outbound,progress=action.returnStarted?returnProgress:Math.min(1,Math.max(0,(now-action.started)/action.travelDuration)),lengths=path.slice(1).map((point,j)=>Math.hypot(...sub(point,path[j]))),total=lengths.reduce((sum,n)=>sum+n,0);let distance=total*progress;dest=path[path.length-1];for(let segment=0;segment<lengths.length;segment++){if(distance<=lengths[segment]){const ratio=lengths[segment]?distance/lengths[segment]:1;dest=add(path[segment],mul(sub(path[segment+1],path[segment]),ratio));break;}distance-=lengths[segment];}}const prev=this.positions[e.id]||(e.id==="chairman"?this.chairmanWalkPosition:null)||dest;
+        if(["off","away"].includes(e.status))return;
         const isChairman=e.id==="chairman";
+        const frame=isChairman?null:this.employeeMotion.frame(e,i,action,now);
+        let dest=frame?.position||this.destination(e,i);
+        const prev=this.positions[e.id]||(isChairman?this.chairmanWalkPosition:null)||dest;
         const tour=isChairman?this.chairmanTour:null;
-        const trip=tour?tour.advance(dt,this.motion):isChairman?this.chairmanTripPosition(e,prev,this.chairmanWalkPosition||dest,now):{position:dest,walking:false};
+        const trip=tour?tour.advance(dt,this.motion):isChairman?this.chairmanTripPosition(e,prev,this.chairmanWalkPosition||dest,now):frame;
         const manual=isChairman&&this.chairmanDriving&&!trip.walking;
         dest=trip.position;
         if(tour){
@@ -1335,7 +1335,7 @@ import { ChairmanTour } from "./chairman-tour.js";
           dest=this.chairmanWalkPosition;
           if(!this.chairmanInput?.some(Boolean)) this.rememberChairmanPosition();
         }
-        const k=tour||manual||!this.motion?1:1-Math.exp(-dt*4);
+        const k=frame||tour||manual||!this.motion?1:1-Math.exp(-dt*4);
         const pos=prev.map((v,j)=>v+(dest[j]-v)*k),move=[dest[0]-prev[0],dest[2]-prev[2]],distance=Math.hypot(...move);
         const walking=this.motion&&(trip.walking||distance>(manual ? .002 : .12));
         this.positions[e.id]=pos;
@@ -1346,7 +1346,10 @@ import { ChairmanTour } from "./chairman-tour.js";
         }
         if((this.stairFloor(pos)??floorIndex(pos[1]))!==visibleFloor)return;
         const [x,floorY=0,z]=pos,armStart=arms.p.length,{chairman,skin,jacket,trousers}=this.wardrobe(e,i);
-        const stepDistance=Math.hypot(pos[0]-prev[0],pos[2]-prev[2]),gait=this.gaits.get(e.id)||{phase:i*1.7,yaw:0,weight:0};
+        const stepDistance=Math.hypot(pos[0]-prev[0],pos[2]-prev[2]),gait=this.gaits.get(e.id)||{
+          phase:i*1.7,yaw:frame?.yaw||0,weight:0,drop:walking?0:frame?.seatDrop||0,
+          greetUntil:0,nextGreeting:0,turn:0
+        };
         this.gaits.set(e.id,gait);
         const onFoot=walking&&stepDistance>.002;
         if(onFoot){
@@ -1355,86 +1358,61 @@ import { ChairmanTour } from "./chairman-tour.js";
           gait.yaw+=Math.atan2(Math.sin(facing-gait.yaw),Math.cos(facing-gait.yaw))*Math.min(1,dt*12);
         }else if(manual&&stepDistance>.002)gait.yaw=Math.atan2(-move[0],-move[1]);
         else if(!chairman){
-          const target=actionIndex<0&&!["meeting","break","patrol"].includes(e.status)&&seatFacing(e.seat_id)<0?Math.PI:0;
+          const target=frame.yaw;
           gait.yaw+=Math.atan2(Math.sin(target-gait.yaw),Math.cos(target-gait.yaw))*(this.motion?Math.min(1,dt*8):1);
         }
         gait.weight=this.motion?gait.weight+((onFoot?1:0)-gait.weight)*Math.min(1,dt*12):0;
-        const stride=Math.sin(gait.phase)*.24*gait.weight, bob=gait.weight*.026*(1-Math.cos(gait.phase*2))+
-          (actionIndex>=0&&action?.key==="celebrate"?Math.abs(Math.sin(t*7+i))*.07:0);
-        const yaw=gait.yaw, body=[x,floorY+bob,z];
-        this.drawMesh(this.people.get(e.id)?.mesh,body,yaw);
-        if(Math.abs(floorY-FLOOR_Y[visibleFloor])<.10)
-          this.shadow(contacts,x+.065,z-.045,.38,.30,floorY+.054,.34);
-        this.material("fabric",()=>{
-          for(const side of [-1,1]){
-            const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
-            const seated=actionIndex>=0&&["sit","lunch","snack","read","phone","type","think","nap"].includes(action?.key);
-            const hip=[side*.09,seated?.55:.825,.005], knee=seated?[side*.097,.47,-.23]:[side*.097,.454,step*.46-.053-lift*.35], ankle=seated?[side*.103,.075,-.32]:[side*.103,.081+lift,step];
-            this.cylinder(arms,hip,knee,.074,trousers,8);
-            this.sphere(arms,...knee,.063,.063,.064,trousers,8,5);
-            this.cylinder(arms,knee,ankle,.052,trousers,8);
-          }
-        });
-        this.material("leather",()=>{
-          for(const side of [-1,1]){
-            const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
-            const ankle=[side*.103,.081+lift,step];
-            this.sphere(arms,ankle[0],ankle[1]-.019,ankle[2]-.054,.061,.048,.126,[.095,.09,.085],9,5);
-          }
-        });
-        const wave=Math.sin(t*3+i)*.045,typing=this.motion&&e.status==="thinking"?Math.sin(t*17+i)*.045:0;
-        for(const side of [-1,1]){
-          const shoulder=[side*.207,1.225,0], elbow=[side*.245,1.005,-stride*side*.32];
-          let hand=[side*.244,.786,-.021-stride*side*.65];
-          if(onFoot&&actionIndex>=0&&side===1&&Math.sin(t*7+i)>0.72)hand=[.34,1.38+Math.sin(t*6+i)*.06,-.10];
-          if(!onFoot){
-            if(e.status==="meeting"&&side===1)hand=[.32,1.24+wave*2,-.13];
-            if(e.status==="thinking")hand=[side*.20,1.075+typing,-.31];
-            if(e.status==="break"&&side===1)hand=[.24,1.13+wave,-.2];
-            const seated=actionIndex>=0&&["sit","lunch","snack","read","phone","type","think","nap"].includes(action?.key);
-            if(seated)hand=[side*.19,action?.key==="sit"?1.04:1.08+Math.sin(t*3+i)*.025,-.32];
-            if(actionIndex>=0&&action?.key==="phone"&&side===1)hand=[.27,1.39+Math.sin(t*3+i)*.025,-.19];
-            if(actionIndex>=0&&action?.key==="wave_phone"&&side===1)hand=[.29,1.42+Math.sin(t*4+i)*.025,-.17];
-            if(actionIndex>=0&&action?.key==="read")hand=[side*.18,1.13+Math.sin(t*2+i)*.018,-.35];
-            if(actionIndex>=0&&action?.key==="type")hand=[side*.20,1.07+Math.sin(t*18+i)*.025,-.34];
-            if(actionIndex>=0&&action?.key==="think")hand=side===1?[.16,1.37,-.22]:[-.18,1.10,-.3];
-            if(actionIndex>=0&&action?.key==="nap")hand=[side*.18,.98,-.28];
-            if(actionIndex>=0&&action?.key==="water"&&side===1)hand=[.24,1.34+Math.sin(t*2+i)*.02,-.20];
-            if(actionIndex>=0&&action?.key==="yawn"&&side===1)hand=[.17,1.44+Math.sin(t*3+i)*.04,-.12];
-            if(actionIndex>=0&&action?.key==="plant"&&side===1)hand=[.34,.91+Math.sin(t*2+i)*.035,-.18];
-            if(actionIndex>=0&&action?.key==="tidy")hand=[side*.25,1.02+Math.sin(t*4+i)*.035,-.30];
-            if(actionIndex>=0&&action?.key==="wash")hand=[side*.17,1.07+Math.sin(t*5+i)*.035,-.29];
-            if(actionIndex>=0&&action?.key==="arrive")hand=[side*.24,1.04+Math.sin(t*4+i)*.025,-.20];
-            if(actionIndex>=0&&action?.key==="leave")hand=[side===1?.34:-.20,side===1?1.42:1.02,-.12];
-            if(actionIndex>=0&&action?.key==="walk")hand=[side*.23,.91+Math.sin(t*4+i)*.045,-.12];
-            if(actionIndex>=0&&action?.key==="yawn"&&side===-1)hand=[-.16,1.40+Math.sin(t*3+i)*.035,-.12];
-            if(actionIndex>=0&&action?.key==="clap")hand=[side*(.28-.12*Math.max(0,Math.sin(t*9+i))),1.30,-.25];
-            if(actionIndex>=0&&action?.key==="nod")hand=[side*.15,.99,-.12];
-            if(e.status==="idle"&&!chairman)hand=[side*.20,1.038+wave*.2,-.29];
-            if(chairman&&this.motion&&this.state.chairman?.speech&&side===1)hand=[.29,1.07+wave,-.26+.024*Math.sin(t*5)];
-            if(actionIndex>=0){
-              const pulse=Math.sin(t*9+i*1.7);
-              if(action.key==="wave"&&side===1)hand=[.34,1.46+pulse*.10,-.10];
-              if(action.key==="chat")hand=[side*.28,1.04+Math.sin(t*5+i*2)*.08,-.23];
-              if(action.key==="highfive"&&actionProgress>.4&&actionProgress<.76)hand=[side*.43,1.36+pulse*.03,-.13];
-              if(action.key==="handover"&&actionProgress>.28&&actionProgress<.82&&((actionIndex===0&&side===1)||(actionIndex===1&&side===-1)))hand=[side*.39,1.16,-.21];
-              if(action.key==="brainstorm")hand=side===1?[.30,1.48+pulse*.06,-.14]:[-.24,1.03,-.20];
-              if(action.key==="celebrate")hand=[side*.31,1.43+Math.sin(t*8+i+side)*.11,-.12];
-              if(action.key==="photo"&&side===1&&actionProgress>.34)hand=[.34,1.38+pulse*.08,-.10];
-              if(action.key==="stretch")hand=[side*.17,1.74,-.02];
-              if(action.key==="coffee"&&side===1)hand=[.24,1.14,-.20];
+        // A short look and wave when two colleagues pass, with a per-person cooldown.
+        if(onFoot && now>gait.nextGreeting && this.state.ambience!=="quiet"){
+          gait.nextGreeting=now+380;
+          const peer=this.state.employees.find(other=>{
+            const point=this.positions[other.id];
+            if(other.id===e.id||!point||["off","away","meeting","thinking"].includes(other.status))return false;
+            const d=Math.hypot(point[0]-x,point[2]-z);
+            return Math.abs(point[1]-floorY)<.4&&d>.65&&d<1.95;
+          });
+          if(peer){
+            const point=this.positions[peer.id];
+            gait.turn=Math.sign((x-point[0])*Math.cos(gait.yaw)-(z-point[2])*Math.sin(gait.yaw))||1;
+            gait.greetUntil=now+1050;gait.nextGreeting=now+13000;
+            const other=this.gaits.get(peer.id);
+            if(other&&now>=other.nextGreeting){
+              other.greetUntil=now+1350;other.nextGreeting=now+13000;other.turn=-gait.turn;
             }
           }
-          if(hand[1]>1.04){elbow[0]=side*.30;elbow[1]=1.055;elbow[2]=-.105;}
-          const wrist=add(mul(elbow,.16),mul(hand,.84));
+        }
+        const greeting=this.motion&&now<gait.greetUntil?gait.turn:0;
+        const poseKey=walking?"":frame?.key||"";
+        const speaking=chairman?Boolean(this.state.chairman?.speech):
+          ["chat","handover","highfive"].includes(poseKey) && (Math.floor((frame.manual?now-action.arrive:now)/2550)%2===frame.side);
+        const stride=Math.sin(gait.phase)*.236*gait.weight;
+        const targetDrop=walking?0:frame?.seatDrop||0;
+        gait.drop+=(targetDrop-gait.drop)*(this.motion?Math.min(1,dt*8):1);
+        const drop=gait.drop, seatWeight=targetDrop?clamp(drop/targetDrop,0,1):0;
+        const bob=gait.weight*.026*(1-Math.cos(gait.phase*2))+
+          (poseKey==="celebrate"?Math.abs(Math.sin(t*7+i))*.07:0)+(t ? .006*Math.sin(t*2.2+i):0);
+        const yaw=gait.yaw, body=[x,floorY+bob-drop,z];
+        gl.uniform3fv(this.loc.head,headMotion(poseKey,t,i,onFoot,greeting,speaking));
+        this.drawMesh(this.people.get(e.id)?.mesh,body,yaw);
+        gl.uniform3f(this.loc.head,0,0,0);
+        if(Math.abs(floorY-FLOOR_Y[visibleFloor])<.10)
+          this.shadow(contacts,x+.065,z-.045,.38,.30,floorY+.054,.34);
+        for(const side of [-1,1]){
+          const step=stride*side,lift=Math.max(0,Math.cos(gait.phase)*side)*.093*gait.weight;
+          const hip=[side*.09,.825,.005],knee=mix([side*.097,.454,step*.46-.053-lift*.35],[side*.103,.776,-.317],seatWeight);
+          const ankle=[side*.103,.081+lift+drop-bob,step-.345*seatWeight];
           this.material("fabric",()=>{
-            this.cylinder(arms,shoulder,elbow,.053,jacket,8);
-            this.cylinder(arms,elbow,wrist,.042,jacket,8);
+            this.cylinder(arms,hip,knee,.074,trousers,8);
+            this.sphere(arms,...knee,.066,.066,.067,trousers,8,5);
+            this.cylinder(arms,knee,ankle,.052,trousers,8);
           });
-          if(chairman)this.cylinder(arms,wrist,hand,.035,[.83,.84,.8],8);
-          this.material("skin",()=>this.sphere(arms,...hand,.037,.047,.035,skin,8,5));
-          if(actionIndex>=0&&["lunch","snack"].includes(action?.key)){const dish=action.key==="lunch"?[.73,.28,.13]:[.91,.66,.32];this.box(arms,hand[0],hand[1]-.07,hand[2]-.09,.24,.045,.17,dish);this.box(arms,hand[0]+.055,hand[1]-.039,hand[2]-.09,.055,.016,.045,[.57,.72,.32]);}
-          if(!onFoot&&side===1&&(e.status==="break"||(actionIndex>=0&&action?.key==="coffee")))this.cylinder(arms,[hand[0],hand[1]-.01,hand[2]-.03],[hand[0],hand[1]+.105,hand[2]-.03],.042,this.palette.surface,9);
+          this.material("leather",()=>this.sphere(arms,ankle[0],ankle[1]-.019,ankle[2]-.054,.061,.048,.126,[.095,.09,.085],9,5));
+        }
+        poseArms(this,arms,{key:poseKey,actorSide:frame?.side||0,progress:frame?.progress||0,index:i,
+          onFoot:walking,stride,skin,jacket,chairman,t,greeting,drop,speaking});
+        if(frame){
+          frame.speaking=speaking;
+          frame.greeting=greeting;
         }
         const cy=Math.cos(yaw),sy=Math.sin(yaw);
         for(let vertex=armStart;vertex<arms.p.length;vertex+=3){
@@ -1444,7 +1422,8 @@ import { ChairmanTour } from "./chairman-tour.js";
         }
         const hit=this.project([x,1.2+floorY,z]);if(hit)this.hits.push({...hit,id:e.id});
       });
-      if(this.motion&&action&&["celebrate","photo","highfive","handover","brainstorm"].includes(action.key)){
+      if(this.activityChanged){this.activityChanged=false;this.callbacks.onEmployeeActivity?.();}
+      if(this.motion&&action&&actionProgress>0&&actionProgress<1&&["celebrate","photo","highfive","handover","brainstorm"].includes(action.key)){
         for(const [i,id] of action.ids.entries()){
           const pos=this.positions[id];
           if(!pos||floorIndex(pos[1])!==visibleFloor)continue;
@@ -1459,7 +1438,10 @@ import { ChairmanTour } from "./chairman-tour.js";
       this.armMesh=this.upload(arms,this.armMesh,true);this.drawMesh(this.armMesh);
       const followedPosition=this.followId&&this.positions[this.followId];
       const activeRoom=followedPosition?this.sceneForPosition(followedPosition):persistedSceneToView[this.focusScene]||this.focusScene;
-      for(const [key,el] of this.labels){let pos;
+      const occupied=[], small=this.width<580;
+      const priority=key=>key===this.followId?0:this.activityFor(key)?.speaking?1:action?.tracks.has(key)?2:this.positions[key]?3:4;
+      const ordered=[...this.labels].sort(([a],[b])=>priority(a)-priority(b));
+      for(const [key,el] of ordered){let pos;
         if(this.firstPerson){el.hidden=true;continue;}
         const object=objectHotspots[key];
         if(sceneTargets[key]){const point=sceneTargets[key];pos=[point[0],point[1]+.1,point[2]];}
@@ -1469,8 +1451,28 @@ import { ChairmanTour } from "./chairman-tour.js";
         else{const p=this.positions[key];if(p)pos=[p[0],p[1]+1.82,p[2]];}
         const layer=sceneTargets[key]?floorIndex(sceneTargets[key][1]):key.startsWith("desk-")?seatMap(key).floor:this.positions[key]?(this.stairFloor(this.positions[key])??floorIndex(this.positions[key][1])):0;
         const labelOnView=object?!this.editing&&activeRoom===object.scene:wholeCampus?(key==="roof-garden"||key==="outdoor-parking"):layer===visibleFloor;
-        const q=pos&&labelOnView&&this.project(pos),visible=q&&q.x>4&&q.x<this.width-4&&q.y>4&&q.y<this.height-30&&Math.cos(this.theta)>-.15;
-        el.hidden=!visible;if(visible)el.style.transform="translate("+q.x.toFixed(1)+"px,"+q.y.toFixed(1)+"px) translate(-50%,-100%)";
+        const q=pos&&labelOnView&&this.project(pos);
+        let visible=q&&q.x>6&&q.x<this.width-6&&q.y>28&&q.y<this.height-24;
+        if(visible&&sceneTargets[key]&&!wholeCampus&&!floorTargets[this.focusScene])visible=false;
+        if(visible&&el.dataset.name){
+          const frame=this.activityFor(key), followed=key===this.followId;
+          const short=small&&!followed||Boolean(floorTargets[this.focusScene])&&!followed;
+          const verb=frame?.walking?"走动中":interactions[frame?.key]?.title||statuses[el.dataset.status]||"在岗";
+          const name=el.dataset.name.length>6?el.dataset.name.slice(0,5)+"…":el.dataset.name, text=short?name:name+" · "+verb;
+          if(el.textContent!==text)el.textContent=text;
+          const showThought=followed&&frame?.age>450&&frame.age<4350;
+          const line=frame?.greeting?"嗨，辛苦啦！":frame?.speaking||showThought&&!["chat","handover","highfive"].includes(frame?.key)?frame?.line:"";
+          const speech=Boolean(this.motion&&line&&q.y>88&&(followed||!small||frame?.speaking));
+          if(el.dataset.speaking!==String(speech))el.dataset.speaking=String(speech);
+          if(speech&&el.dataset.line!==line)el.dataset.line=line;
+          const w=Math.min(168,text.length*12+26),h=speech?68:28;
+          q.x=clamp(q.x,w*.5+4,this.width-w*.5-4);
+          const rect={left:q.x-w/2-3,right:q.x+w/2+3,top:q.y-h,bottom:q.y+2};
+          if(!followed&&((q.y<82&&q.x>this.width-260)||occupied.some(r=>rect.left<r.right&&rect.right>r.left&&rect.top<r.bottom&&rect.bottom>r.top)))visible=false;
+          if(visible)occupied.push(rect);
+        }
+        el.hidden=!visible;
+        if(visible)el.style.transform="translate("+q.x.toFixed(1)+"px,"+q.y.toFixed(1)+"px) translate(-50%,-100%)";
       }
       if(this.state.chairman?.speech){
         const pos=this.positions.chairman;

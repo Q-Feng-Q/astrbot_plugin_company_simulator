@@ -76,17 +76,22 @@ const FIXTURES=[
 ];
 const parkingRows=[26.4,28.35,32.25,34.2,36.15,38.1,40.05,42];
 const parked=[26.4,32.25,36.15,40.05];
-export function campusWalkable(x,z,y,layout={}){
+// Route searches sample the same immutable layout many times per path.
+export function seatObstacles(layout) {
+  return Object.entries(layout).map(([id,pos])=>{
+    const [x,,z]=seatWorld(pos,id);
+    return [x,z,z+.85*seatFacing(id)];
+  });
+}
+export function campusWalkable(x,z,y,layout={},obstacles){
   if(![x,z,y].every(Number.isFinite))return false;
   const f=floorIndex(y),r=.24,solid=(cx,cz,w,d)=>Math.abs(x-cx)<w/2+r&&Math.abs(z-cz)<d/2+r;
   if(f===0&&x<0)return (inside(x,z,PARKING_BOUNDS,-.18)||(x>=-.18&&((z>29.05&&z<30.95)||(z>40.18&&z<41.7))))&&!parked.some(row=>solid(-10,row,4.6,1.47));
   if(!inside(x,z,f===3?ROOF_BOUNDS:BUILDING_BOUNDS,-.18)&&!(f===0&&((x>=0&&x<.3&&z>29.05&&z<30.95)||(x>20.95&&x<23.05&&z>=39.76&&z<40.6)||(x>=0&&x<24.75&&z>=40.18&&z<41.7)||(x>7.05&&x<8.95&&z>=-.4&&z<.24)||(x>=2.2&&x<=13.8&&z>=-3.8&&z<=-.18)||(x>43.05&&x<44.95&&z>=-.4&&z<.24)||(x>=37.2&&x<=50.8&&z>=-3.8&&z<=-.18))))return false;
   if(f>0&&inside(x,z,ATRIUM,.24)||f===3&&inside(x,z,mechanical,.24))return false;
   for(const [a,b,c,d] of WALLS[f])if(inside(x,z,[Math.min(a,c),Math.max(a,c),Math.min(b,d),Math.max(b,d)],r))return false;
-  for(const [id,pos] of Object.entries(layout)){
-    if(f!==1)break;
-    const [sx,,sz]=seatWorld(pos,id);
-    if(solid(sx,sz,1.48,.87)||solid(sx,sz+.85*seatFacing(id),.57,.54))return false;
+  if(f===1)for(const [sx,sz,chairZ] of obstacles||seatObstacles(layout)){
+    if(solid(sx,sz,1.48,.87)||solid(sx,chairZ,.57,.54))return false;
   }
   if(f===0&&[41,44.1,47.2,50.3].some(x0=>solid(x0,14.8,2.12,2.05)))return false;
   return !FIXTURES[f].some(([a,b,c,d])=>solid(a,b,c,d));

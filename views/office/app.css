@@ -323,14 +323,14 @@ kbd { display:inline-grid;place-items:center;min-width:18px;height:18px;padding:
 .interaction-arrow { align-self:flex-start;color:var(--accent);font-size:12px; }
 .deco-choices { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
 .deco-choice { min-height:48px;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px;border-radius:11px; }
-.fallback-action .avatar-token { animation:interactionBob .55s ease-in-out infinite alternate; }
-.fallback-action[data-action="wave"] .avatar-arm.right { animation:interactionWave .28s ease-in-out infinite alternate;transform-origin:top center; }
-.fallback-action[data-action="chat"] .avatar-token:nth-child(-n+2) { animation:interactionChat .75s ease-in-out infinite alternate; }
-.fallback-action[data-action="highfive"] .avatar-token:nth-child(-n+2),.fallback-action[data-action="handover"] .avatar-token:nth-child(-n+2) { animation:interactionMeet .5s ease-in-out infinite alternate; }
-.fallback-action[data-action="celebrate"] .avatar-token { animation:interactionCheer .42s ease-in-out infinite alternate; }
-.fallback-action[data-action="photo"] .avatar-token { animation:interactionPhoto .8s ease-in-out infinite alternate; }
-.fallback-action[data-action="stretch"] .avatar-arm { animation:interactionStretch .6s ease-in-out infinite alternate;transform-origin:top center; }
-.fallback-action[data-action="brainstorm"] .avatar-token:nth-child(-n+4) { animation:interactionIdea .7s ease-in-out infinite alternate; }
+.fallback-action .participating { animation:interactionBob .55s ease-in-out infinite alternate; }
+.fallback-action[data-action="wave"] .participating .avatar-arm.right,.avatar-token[data-routine="wave"] .avatar-arm.right { animation:interactionWave .28s ease-in-out infinite alternate;transform-origin:top center; }
+.fallback-action[data-action="chat"] .participating { animation:interactionChat .75s ease-in-out infinite alternate; }
+.fallback-action[data-action="highfive"] .participating,.fallback-action[data-action="handover"] .participating { animation:interactionMeet .5s ease-in-out infinite alternate; }
+.fallback-action[data-action="celebrate"] .participating { animation:interactionCheer .42s ease-in-out infinite alternate; }
+.fallback-action[data-action="photo"] .participating { animation:interactionPhoto .8s ease-in-out infinite alternate; }
+.fallback-action[data-action="stretch"] .participating .avatar-arm,.avatar-token[data-routine="stretch"] .avatar-arm { animation:interactionStretch .6s ease-in-out infinite alternate;transform-origin:top center; }
+.fallback-action[data-action="brainstorm"] .participating { animation:interactionIdea .7s ease-in-out infinite alternate; }
 @keyframes interactionBob { to { translate:0 -5px; } }
 @keyframes interactionWave { to { rotate:-34deg; } }
 @keyframes interactionChat { to { translate:8px -3px; } }

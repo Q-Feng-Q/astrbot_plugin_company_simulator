@@ -1,4 +1,6 @@
 import { createCustomTour } from "./custom-tour.js";
+import { interactions, availableForAction, participantsFor } from "./office-actions.js";
+import { isModel, personaName, setupPersona, previewPersona, setupRecruitment, renderRoster } from "./team-tools.js";
 (() => {
   "use strict";
   const $ = id => document.getElementById(id);
@@ -7,38 +9,6 @@ import { createCustomTour } from "./custom-tour.js";
   const uid = () => crypto.randomUUID ? crypto.randomUUID() : "request-" + Date.now() + "-" + Math.random().toString(36).slice(2);
   const colors = ["#684d46", "#514b48", "#785c48", "#443e4b"];
   const decos = {none:["∅","清空"],plant:["🪴","绿植"],coffee:["☕","咖啡杯"],book:["📚","书本"],lantern:["🏮","灯笼"],photo:["🖼️","相框"],cake:["🍰","小蛋糕"],robot:["🤖","桌面机器人"],plush:["🧸","毛绒玩偶"],pencil_cup:["✏️","笔筒"],clock:["🕰️","小闹钟"],trophy:["🏆","奖杯"],snacks:["🍬","零食盒"]};
-  const interactions = {
-    wave:{icon:"👋",title:"全员问候",detail:"大家从工位向你挥手",duration:4200},
-    chat:{icon:"☕",title:"茶水间闲聊",detail:"两位同事去茶水间聊聊天",duration:6500},
-    highfive:{icon:"🙌",title:"双人击掌",detail:"两位同事碰拳庆祝",duration:5000},
-    celebrate:{icon:"🎉",title:"团队庆祝",detail:"全员集合，撒一场彩屑",duration:5600},
-    photo:{icon:"📸",title:"集体合照",detail:"大家排好队，留下纪念",duration:5200},
-    stretch:{icon:"🙆",title:"工位拉伸",detail:"忙里偷闲，一起活动肩颈",duration:4300},
-    sit:{icon:"🪑",title:"坐回工位",detail:"同事走回座位，坐好继续工作",duration:4800},
-    lunch:{icon:"🍱",title:"去食堂吃饭",detail:"同事去食堂找座位，一起享用午餐",duration:7200},
-    snack:{icon:"🍰",title:"茶歇吃点心",detail:"同事到茶水间坐下吃点心",duration:6200},
-    nod:{icon:"🙂",title:"点头回应",detail:"同事转向你，点头打个招呼",duration:3500},
-    clap:{icon:"👏",title:"鼓掌加油",detail:"大家一起给团队鼓鼓掌",duration:4200},
-    type:{icon:"⌨️",title:"认真打字",detail:"同事回到电脑前敲键盘",duration:5200},
-    phone:{icon:"📱",title:"看一眼手机",detail:"同事拿起手机查看消息",duration:4200},
-    read:{icon:"📖",title:"翻阅资料",detail:"同事坐在工位读一会儿资料",duration:5600},
-    wave_phone:{icon:"📞",title:"接听电话",detail:"同事拿起电话简短沟通",duration:5200},
-    water:{icon:"🚰",title:"接水喝水",detail:"同事到茶水间喝口水",duration:5200},
-    restroom:{icon:"🚶",title:"去洗手间",detail:"同事短暂离开工位再回来",duration:5000},
-    arrive:{icon:"👜",title:"到岗开工",detail:"同事走到工位，放下东西准备工作",duration:5200},
-    leave:{icon:"👋",title:"收拾下班",detail:"同事收好物品，挥手下班",duration:5200},
-    yawn:{icon:"🥱",title:"打个哈欠",detail:"忙了一阵，同事伸懒腰打哈欠",duration:4000},
-    nap:{icon:"😴",title:"午休小憩",detail:"同事在休息区闭眼休息一会儿",duration:6200},
-    wash:{icon:"🧼",title:"洗手整理",detail:"同事整理衣袖，洗手后返回",duration:4400},
-    think:{icon:"🤔",title:"停下想想",detail:"同事托腮思考，整理下一步思路",duration:4800},
-    plant:{icon:"🪴",title:"照料绿植",detail:"同事给办公室绿植浇浇水",duration:5200},
-    tidy:{icon:"🧹",title:"整理工位",detail:"同事收拾桌面和文件",duration:5200},
-    walk:{icon:"🚶",title:"走动活动",detail:"同事起身在办公室里走一走",duration:5200},
-    stretch:{icon:"🙆",title:"工位拉伸",detail:"忙里偷闲，活动肩颈和腰背",duration:4300},
-    coffee:{icon:"🥤",title:"去拿咖啡",detail:"随机一位同事去茶水间取咖啡",duration:5000},
-    brainstorm:{icon:"💡",title:"临时头脑风暴",detail:"大家到会议区交流灵感",duration:6800},
-    handover:{icon:"📄",title:"双人交接文件",detail:"两位同事碰面交接一份文件",duration:5200}
-  };
   const labels = {idle:"待命",walking:"移动中",speaking:"发言中",thinking:"模型处理中",meeting:"会议中",break:"休息中",patrol:"巡查中",away:"暂时离开",off:"已下班",queued:"排队",running:"执行中",blocked:"等待处理",interrupted:"中断待恢复",failed:"失败",review:"待验收",plan_review:"待确认计划",done:"已完成",cancelled:"已取消"};
   const TEAM_ROOMS=["public-office","team-office-b","team-office-c","team-office-d"];
   const seatRoom = seat => TEAM_ROOMS[Math.floor((Number(String(seat).replace("desk-",""))-1)/7)] || TEAM_ROOMS[0];
@@ -176,15 +146,23 @@ import { createCustomTour } from "./custom-tour.js";
     const now=Date.now(), total=Math.max(1,interactionSession.endsAt-interactionSession.startedAt), left=Math.max(0,interactionSession.endsAt-now);
     const percent=Math.max(0,Math.min(100,(1-left/total)*100));
     box.hidden=false; $("interactionStatusTitle").textContent=interactionSession.icon+" "+interactionSession.title;
-    $("interactionStatusTime").textContent=left>0?Math.ceil(left/1000)+" 秒后完成":"已完成";
+    const phase=now<interactionSession.arriveAt?"前往中":now>=interactionSession.leaveAt?"返程中":"互动中";
+    $("interactionStatusTime").textContent=left>0?phase+" · "+Math.ceil(left/1000)+" 秒":"已完成";
     $("interactionProgressBar").style.width=percent+"%";
     $("interactionStatusPeople").textContent=interactionSession.participants.length?"参与："+interactionSession.participants.join("、"):"办公室同事";
   }
-  function finishInteraction() {
+  function finishInteraction(cancelled = false) {
     if(!interactionSession) return;
     const session=interactionSession; interactionSession=null; renderInteractionStatus();
-    addRecentAction(session.title+"完成",session.icon);
-    showSceneEvent(session.icon+" "+session.title+"完成，大家回到工位",4200);
+    clearTimeout(actionTimer);
+    $("officeScene").classList.remove("fallback-action");
+    delete $("officeScene").dataset.action;
+    $("officeScene").querySelectorAll(".participating").forEach(node=>node.classList.remove("participating"));
+    if(cancelled)renderer3d?.stopAction();
+    const message=session.title+(cancelled?"已结束":"完成");
+    addRecentAction(message,session.icon);
+    showSceneEvent(session.icon+" "+message,3000);
+    renderLive();
   }
   function sceneDirectory() {
     const building=state?.building, rows=[];
@@ -219,32 +197,44 @@ import { createCustomTour } from "./custom-tour.js";
     if (typeof chairman.message === "string") return chairman.message;
     return chairman.speech?.text || chairman.last_speech?.text || "";
   }
-  function runInteraction(key) {
-    const action = interactions[key];
+  function runInteraction(key, leadId="") {
+    const action=interactions[key], dialog=$("interactionDialog");
     if (!action || !state) return;
-    const dialog=$("interactionDialog"),active=state.employees.filter(person=>!["off","away"].includes(person.status));
-    if (!active.length) return toast("现在没有在岗同事可以参加", true, dialog);
-    if (["chat","highfive","handover"].includes(key) && active.length < 2) return toast("这个互动至少需要两位在岗同事", true, dialog);
-    if (interactionSession) return toast("上一场互动还没有结束，请稍等", true, dialog);
-    const destination={lunch:"cafeteria",snack:"tea-room",coffee:"tea-room",water:"tea-room",chat:"tea-room",nap:"manager-lounge",restroom:"restroom",wash:"restroom",brainstorm:"internal-meeting",handover:"internal-meeting",plant:"atrium",walk:"atrium",highfive:"reception",celebrate:"reception",photo:"reception",arrive:"reception",leave:"reception"}[key];
-    if(destination){const target=sceneInfo(destination);if(!target?.id)return toast("当前公司没有可用的用餐场景",true,dialog);renderer3d?.stopChairmanTour();focusedFloor="";focusedScene="overview";if(renderer3d&&active[0]){renderer3d.setFollow(active[0].id);$("followEmployee").value=active[0].id;$("followSceneLabel").textContent="跟随 "+active[0].name+" 前往";}renderBuildingScenes();renderChairmanBoard();renderSceneNavigation();renderFocusCard();}
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return toast("设备已开启减少动态效果；办公室不会播放这段互动动画。", true, dialog);
-    if (state.reduced_motion) return toast("工作策略中已开启减少动画，请在公司设置中允许动画后再安排互动。", true, dialog);
-    if (renderer3d) {
-      if (!renderer3d.playAction(key)) return toast("同事正在参加另一场互动，请稍后再试", true, dialog);
-    } else {
-      const scene = $("officeScene");
-      scene.dataset.action = key; scene.classList.add("fallback-action");
-      clearTimeout(actionTimer); actionTimer = setTimeout(() => { scene.classList.remove("fallback-action"); delete scene.dataset.action; }, action.duration);
+    if (interactionSession) return toast("上一场互动还没有结束",true,dialog);
+    if (editing) return toast("请先完成装修",true,dialog);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches || state.reduced_motion)
+      return toast("已启用减少动画，请先在设备或工作策略中允许动画。",true,dialog);
+    const selected=leadId||(dialog.open?$("interactionLead").value:currentFocus().person?.id);
+    const partner=dialog.open?$("interactionPartner").value:"";
+    const people=participantsFor(action,state.employees,selected,partner);
+    if (!people.length || (action.group==="pair" && people.length<2))
+      return toast("请选择足够的空闲同事，任务、会议与巡查优先。",true,dialog);
+    const ids=people.map(p=>p.id);
+    let travel=0, returning=0;
+    if(renderer3d){
+      const plan=renderer3d.playAction(key,ids);
+      if(!plan)return toast("互动路线暂不可用，请检查工位出口或更换参与者",true,dialog);
+      travel=plan.travelDuration;
+      returning=plan.returnDuration;
+    }else{
+      flatOffice=seatRoom(people[0].seat_id);
+      renderFlatOffice(); renderDesks(); renderPeople();
+      const scene=$("officeScene");
+      scene.dataset.action=key;scene.classList.add("fallback-action");
+      scene.querySelectorAll("[data-person]").forEach(node=>node.classList.toggle("participating",ids.includes(node.dataset.person)));
     }
-    const participantCount = ["wave","celebrate","photo","stretch","brainstorm","sit","lunch","snack","clap","walk","arrive","leave","plant","tidy","wash"].includes(key) ? active.length : Math.min(2,active.length);
-    const travelTime=destination?Math.min(2600,action.duration*.38)*2:0;
-    interactionSession={key,title:action.title,icon:action.icon,startedAt:Date.now(),endsAt:Date.now()+action.duration+travelTime,participants:active.slice(0,participantCount).map(person=>person.name)};
-    clearInterval(interactionTicker); interactionTicker=setInterval(()=>{renderInteractionStatus();if(interactionSession&&Date.now()>=interactionSession.endsAt)finishInteraction();},250);
+    const startedAt=Date.now(),arriveAt=startedAt+travel,leaveAt=arriveAt+action.duration;
+    interactionSession={key,title:action.title,icon:action.icon,startedAt,arriveAt,leaveAt,endsAt:leaveAt+returning,ids,participants:people.map(p=>p.name)};
+    clearInterval(interactionTicker);
+    interactionTicker=setInterval(()=>{renderInteractionStatus();if(interactionSession&&Date.now()>=interactionSession.endsAt)finishInteraction();},250);
     renderInteractionStatus();
-    $("interactionDialog").close();
-    addRecentAction(action.title+"开始",action.icon);
-    showSceneEvent(action.icon + "  " + action.title + "：" + action.detail, action.duration);
+    const watch=!dialog.open||$("autoWatch").checked;
+    if(dialog.open)dialog.close();
+    setTab("overview");
+    if(watch && renderer3d) watchEmployee(people[0]);
+    addRecentAction(action.title+" · "+people.map(p=>p.name).join("、"),action.icon);
+    showSceneEvent(action.icon+" "+action.title+" · "+action.detail,3200);
+    return true;
   }
   function time(value) {
     const date = new Date(value);
@@ -343,6 +333,7 @@ import { createCustomTour } from "./custom-tour.js";
   function render() {
     theme();
     $("companyNameLabel").textContent = state.company_name;
+    $("pluginVersion").textContent = state.version || "";
     if (document.activeElement !== $("companyName")) $("companyName").value = state.company_name;
     const open = state.office_open;
     $("officeScene").classList.toggle("is-closed", !state.lights_on);
@@ -358,7 +349,8 @@ import { createCustomTour } from "./custom-tour.js";
     $("toggleEvents").setAttribute("aria-pressed",String(state.random_events));
     $("pauseCompany").textContent = state.paused ? "恢复公司" : "暂停新工作";
     $("undoScene").disabled = !state.can_undo; $("redoScene").disabled = !state.can_redo;
-    $("addEmployee").disabled = state.employees.length >= Object.keys(state.layout || {}).length;
+    $("addEmployee").disabled = $("hireNpcs").disabled = $("quickRecruit").disabled = state.employees.length >= Object.keys(state.layout || {}).length;
+    if(interactionSession && (state.reduced_motion || interactionSession.ids.some(id=>!state.employees.some(p=>p.id===id && availableForAction(p)))))finishInteraction(true);
     $("usageLabel").textContent = "今日调用 " + state.usage_today.calls + " / " + state.policy.daily_limit;
     if (!renderer3d) { renderFlatOffice(); renderDesks(); renderPeople(); }
     renderEmployees(); renderProviderOptions(); renderBulkProviderOptions(); renderBotOptions(); renderEmployeeMode(); renderBuildingScenes(); renderChairman(); renderChairmanBoard(); renderFocusCard(); renderSceneNavigation(); renderInteractionStatus(); renderRecentActions(); renderActivities(); renderJobs(); fillPolicy(); tickClock();
@@ -385,26 +377,26 @@ import { createCustomTour } from "./custom-tour.js";
       if (select.innerHTML !== html) select.innerHTML = html;
       select.value = selected;
     }
-    const layer = $("buildingScenes");
-    if (!layer) return;
     const canonicalFocus=canonicalSceneId(focusedScene);
     const floor=focusedFloor||sceneFloorKey(scenes.find(scene=>scene.id===canonicalFocus));
-    const shown=scenes.filter(scene=>floor && sceneFloorKey(scene)===floor);
     $("campusFloors").querySelectorAll("button").forEach(button => {
       button.setAttribute("aria-pressed",String(button.dataset.floorNav?button.dataset.floorNav===floor:!floor));
     });
-    layer.hidden=!shown.length;
-    const signature=JSON.stringify(shown);
-    // Keep buttons in place across state polling so keyboard focus is not lost.
-    if(signature!==roomNavigationSignature){
+    const jump=$("roomJump"), signature=JSON.stringify(scenes);
+    if(signature!==roomNavigationSignature) {
       roomNavigationSignature=signature;
-      layer.innerHTML=shown.map(scene=>'<button type="button" class="scene-chip" data-building-scene="'+esc(scene.id)+'" title="'+esc(scene.label+(scene.detail?" · "+scene.detail:""))+'"><b>'+esc(scene.short)+'</b>'+ ((scene.detail.startsWith("可容纳")||scene.id==="parking")?'<small>'+esc(scene.detail)+'</small>':"") +'</button>').join("");
+      jump.replaceChildren(new Option("直达房间",""));
+      const groups=new Map();
+      for(const room of scenes){
+        if(!groups.has(room.floor)){
+          const group=document.createElement("optgroup");
+          group.label=room.floor; jump.append(group); groups.set(room.floor,group);
+        }
+        groups.get(room.floor).append(new Option(room.label,room.id));
+      }
     }
-    layer.querySelectorAll("[data-building-scene]").forEach(button=>{
-      const active=!focusedFloor && button.dataset.buildingScene===canonicalFocus;
-      button.classList.toggle("active",active);
-      button.setAttribute("aria-pressed",String(active));
-    });
+    jump.value=focusedFloor||canonicalFocus==="overview"?"":canonicalFocus;
+    $("stopFollow").hidden=!renderer3d?.followId;
   }
   function viewLevel() {
     if (renderer3d?.firstPerson) return "第一人称";
@@ -508,7 +500,13 @@ import { createCustomTour } from "./custom-tour.js";
       return {id,name:chairman?.name||"虚拟董事长",meta:"董事长 · 虚拟角色",task:chairman?.current_task||chairman?.task||"正在观察公司",status:labels[chairman?.status]||chairman?.status||"待命",scene:place.label||"公司",icon:"♛",chairman:true};
     }
     const person=state?.employees?.find(item=>item.id===id);
-    if(person) return {id,name:person.name,meta:[person.title,person.department].filter(Boolean).join(" · "),task:person.current_task||"暂无进行中的任务",status:labels[person.status]||person.status||"待命",scene:seatLabel(person.seat_id),icon:person.name?.slice(0,1)||"人",person};
+    if(person) {
+      const motion=renderer3d?.activityFor?.(id), mood=person.routine?.mood;
+      const meta=[person.title,personaName(state,person),mood].filter(Boolean).join(" · ");
+      return {id,name:person.name,meta,task:motion?.title||person.current_task||"在工位待命",
+        status:labels[person.status]||"待命",scene:motion?.room?sceneInfo(motion.room).label:seatLabel(person.seat_id),
+        icon:person.name?.slice(0,1)||"人",person};
+    }
     const scene=sceneInfo(focusedScene),floorLabel=focusedFloor?(["1F","2F","3F"].includes(focusedFloor)?focusedFloor+" 完整楼层透视":focusedFloor+" 完整视图"):scene.label;
     return {id:"",name:focusedFloor?floorLabel:"全景视角",meta:focusedFloor?"整层建筑透视":"自由浏览公司",task:"选择员工或虚拟董事长后，这里会显示他正在做什么。",status:"可浏览",scene:floorLabel||"办公室全景",icon:focusedFloor?"▦":"◎"};
   }
@@ -521,11 +519,129 @@ import { createCustomTour } from "./custom-tour.js";
     $("focusObjectTask").textContent=focus.task;
     $("focusObjectStatus").textContent=focus.status;
     $("focusObjectScene").textContent=focus.scene;
-    $("focusLocate").disabled=!focus.id;
-    $("focusPatrol").disabled=!focus.id;
-    $("focusSpeak").disabled=!focus.chairman;
-    $("focusAssignTask").hidden=!focus.person;
+    $("focusProfile").hidden=$("focusLocate").hidden=!focus.person;
+    $("focusInteract").hidden=!focus.person||!availableForAction(focus.person);
+    $("focusPatrol").hidden=!focus.id||Boolean(focus.person?.scene_route)||["meeting","thinking"].includes(focus.person?.status);
+    $("focusSpeak").hidden=!focus.chairman;
+    $("focusAssignTask").hidden=!isModel(focus.person);
+    $("focusObjectTask").title=focus.task;
     card.dataset.focus=focus.id||"overview";
+    $("stopFollow").hidden=!renderer3d?.followId;
+    $("stopPatrol").hidden=!focus.person?.scene_route?.length;
+    renderLive();
+  }
+
+  function changeDeck(name, keyboard=false){
+    for(const button of document.querySelectorAll("[data-deck]")){
+      const active=button.dataset.deck===name;
+      button.setAttribute("aria-selected",String(active));
+      button.tabIndex=active?0:-1;
+      $(button.getAttribute("aria-controls")).hidden=!active;
+      if(active&&keyboard)button.focus({preventScroll:true});
+    }
+    const target=$("bossTarget");
+    if(name==="order" && !$("bossCommand").value.trim() && currentFocus().id){
+      target.value=currentFocus().id;
+      renderCommandHint();
+    }
+    document.querySelector(".control-deck").scrollTop=0;
+  }
+
+  function watchEmployee(person){
+    if(!person)return;
+    if(editing)return toast("请先完成装修",true);
+    if(chairmanDriving)setChairmanDriving(false,false);
+    renderer3d?.stopChairmanTour();
+    if(hudCollapsed)setHudCollapsed(false);
+    changeDeck("live");
+    if(["off","away"].includes(person.status))return locateEmployee(person);
+    if(!renderer3d) {
+      flatOffice=seatRoom(person.seat_id); renderFlatOffice(); renderDesks(); renderPeople();
+      $("followEmployee").value=person.id;
+      renderFocusCard();
+    }else if(renderer3d.followId!==person.id)applyView({followId:person.id});
+    else renderer3d.fitView();
+    if(matchMedia("(max-width:900px)").matches)$("officeScene").scrollIntoView({block:"start"});
+  }
+
+  function renderLive(){
+    if(!state)return;
+    const enabled=state.autonomy!==false;
+    const present=state.employees.filter(p=>!["off","away"].includes(p.status)).length;
+    $("liveSummary").textContent=$("statOffice").textContent+" · "+present+" 人在岗";
+    $("liveOffice").textContent=state.paused?"恢复工作":!state.office_open?"开门上班":state.mode!=="auto"?"恢复排班":"下班";
+    $("liveOffice").title=state.paused?"恢复新工作和日常":state.mode!=="auto"?"回到公司设置中的排班时间":"手动切换开门状态，可随时恢复自动排班";
+    $("toggleAutonomy").setAttribute("aria-checked",String(enabled));
+    $("toggleAutonomy").textContent=enabled?"自主日常 · 开":"自主日常 · 关";
+    const hint= !state.office_open?"下班期间可招募和编辑同事。开门后可跟拍。":
+      state.paused?"公司暂停中，模型队列和自主日常暂缓。":
+      state.reduced_motion?"已启用减少动画，仍可在下方查看同事动态。":"";
+    $("liveHint").hidden=!hint;$("liveHint").textContent=hint;
+    $("quickTask").disabled=!state.employees.some(isModel);
+    $("quickTask").title=$("quickTask").disabled?"先添加一位模型员工":"给模型员工派任务";
+    renderRoster(state,$("followEmployee").value,id=>renderer3d?.activityFor?.(id));
+  }
+
+  function renderCommandHint(){
+    const id=$("bossTarget").value, person=state.employees.find(p=>p.id===id);
+    const npc=person&&!isModel(person);
+    const hint=!id?"本地装修，可撤销。":id==="chairman"?"以董事长身份在场景内发言。":
+      npc?"NPC 只执行巡查和本地动作，如取件、喝水、打印。不会调用模型。":"巡查在本地运行，其他文字指令会创建模型任务。";
+    $("commandHint").textContent=hint;
+    const examples=!id?["布置公司迎接春节","整理工位"]:id==="chairman"?["大家辛苦了！","一起去吃饭吧！"]:
+      person?.scene_route?["结束巡查"]:["巡查一下公司"];
+    if(npc&&!person.scene_route)examples.push("喝杯咖啡","取打印件","活动肩颈");
+    $("bossCommand").placeholder=isModel(person)?"输入任务目标或巡查指令":examples[0];
+    const group=$("commandExamples");
+    if(group.dataset.examples===examples.join("|"))return;
+    group.dataset.examples=examples.join("|");
+    group.replaceChildren(...examples.map(value=>{
+      const button=document.createElement("button");
+      button.type="button"; button.textContent=value;
+      button.onclick=()=>{$("bossCommand").value=value;$("bossCommand").focus();};
+      return button;
+    }));
+  }
+
+  function wireDeck(){
+    const tabs=[...document.querySelectorAll("[data-deck]")];
+    tabs.forEach((button,index)=>{
+      button.onclick=()=>changeDeck(button.dataset.deck);
+      button.onkeydown=event=>{
+        const next={ArrowRight:(index+1)%3,ArrowLeft:(index+2)%3,Home:0,End:2}[event.key];
+        if(next!==undefined){event.preventDefault();changeDeck(tabs[next].dataset.deck,true);}
+      };
+    });
+    $("bossTarget").onchange=renderCommandHint;
+    $("liveSearch").oninput=renderLive;
+    $("liveRoster").onclick=event=>{
+      const id=event.target.closest("[data-watch]")?.dataset.watch;
+      if(id)watchEmployee(state.employees.find(p=>p.id===id));
+    };
+    $("liveOffice").onclick=async()=>{
+      if(state.paused)return act("settings",{paused:false});
+      const mode=!state.office_open?"open":state.mode!=="auto"?"auto":"closed";
+      if(mode==="open" && allJobs().some(j=>j.status==="queued")&&!await ask("手动开门后，符合条件的排队任务会开始调用模型。继续开门吗？"))return;
+      if(await act("settings",{mode}))toast(mode==="auto"?"已恢复自动排班":"已手动切换，可点「恢复排班」恢复自动上下班");
+    };
+    $("toggleAutonomy").onclick=()=>act("settings",{autonomy:state.autonomy===false});
+    $("focusProfile").onclick=()=>openEmployee(currentFocus().person);
+    $("quickTask").onclick=()=>{
+      const selected=currentFocus().person;
+      openTaskShortcut(isModel(selected)?selected.id:$("taskOwner").value||state.employees.find(isModel)?.id);
+    };
+    $("seePending").onclick=openActionableJobs;
+    $("endInteraction").onclick=()=>finishInteraction(true);
+    $("watchInteraction").onclick=()=>watchEmployee(state.employees.find(p=>p.id===interactionSession?.ids[0]));
+    $("stopFollow").onclick=()=>focusBuildingScene(focusedScene);
+    for(const tab of document.querySelectorAll("[data-group]"))tab.onclick=()=>selectInteractionGroup(tab.dataset.group);
+    $("interactionLead").onchange=updatePartners;
+    $("interactionPartner").onchange=()=>{
+      if(!$("interactionLead").value&&$("interactionPartner").value){
+        const other=state.employees.find(p=>availableForAction(p)&&p.id!==$("interactionPartner").value);
+        if(other)$("interactionLead").value=other.id;
+      }
+    };
   }
   function syncChairmanInput() {
     let x=0,z=0;
@@ -579,6 +695,7 @@ import { createCustomTour } from "./custom-tour.js";
   function focusChairmanSpeech() {
     clearChairmanInput();
     setHudCollapsed(false);
+    changeDeck("chief");
     $("chairmanSay").closest("details").open=true;
     $("chairmanSay").focus();
   }
@@ -720,7 +837,7 @@ import { createCustomTour } from "./custom-tour.js";
       "<p>桌面摆件："+esc(decoration)+"</p>"+
       "<p>可以从工位查看员工、直接派发任务，或调整桌面摆件。</p>";
     $("deskAssignTask").disabled=!person;
-    $("deskAssignTask").textContent=person?"给"+person.name+"派任务":"先安排员工";
+    $("deskAssignTask").textContent=person?(isModel(person)?"给"+person.name+"派任务":"跟拍 "+person.name):"先安排员工";
     $("deskOpenEmployee").textContent=person?"查看员工档案":"添加员工到此工位";
     activeDeskSeat=seat;
     $("deskDialog").showModal();
@@ -746,14 +863,16 @@ import { createCustomTour } from "./custom-tour.js";
         token = document.createElement("div"); token.dataset.person = person.id; token.tabIndex = 0; token.setAttribute("role", "button");
         token.innerHTML = '<div class="avatar-art"><div class="avatar-shadow"></div><div class="avatar-hair"></div><div class="avatar-face"></div><div class="avatar-body"></div><div class="avatar-arm left"></div><div class="avatar-arm right"></div><div class="avatar-legs"></div><i class="avatar-badge"></i></div><div class="avatar-name"></div><div class="avatar-role"></div>';
         token.style.left = "7%"; token.style.top = "87%";
-        token.onclick = () => { if (!editing) openEmployee(state.employees.find(p => p.id === token.dataset.person)); };
+        token.onclick = () => { if (!editing) watchEmployee(state.employees.find(p => p.id === token.dataset.person)); };
         token.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); token.click(); } };
         layer.append(token);
       }
       token.className = "avatar-token " + person.status;
+      token.classList.toggle("participating", Boolean(interactionSession?.ids.includes(person.id)));
+      token.dataset.routine=person.routine?.key || "";
       token.style.setProperty("--person-color", person.color); token.style.setProperty("--hair", colors[index%colors.length]);
       token.querySelector(".avatar-name").textContent = person.name;
-      token.querySelector(".avatar-role").textContent = labels[person.status] || person.status;
+      token.querySelector(".avatar-role").textContent = person.routine?.title || labels[person.status] || person.status;
       token.title = person.name + " · " + person.current_task;
       token.setAttribute("aria-label", token.title);
       const pos = position(person,index);
@@ -761,13 +880,14 @@ import { createCustomTour } from "./custom-tour.js";
     });
   }
   function employeeModeLabel(person, compact = false) {
+    if(person?.agent_mode==="npc")return compact?"NPC":"本地 NPC";
     return person?.agent_mode === "bot" ? (compact ? "身份+模型" : "大模型 + 机器人身份") : (compact ? "仅模型" : "仅使用大模型");
   }
-  function options(selected) { return state.employees.map(p => '<option value="' + esc(p.id) + '"' + (p.id===selected?' selected':'') + '>' + esc(p.name + " · " + p.title + " · " + employeeModeLabel(p, true)) + '</option>').join(""); }
+  function options(selected, people=state.employees.filter(isModel)) { return people.map(p => '<option value="' + esc(p.id) + '"' + (p.id===selected?' selected':'') + '>' + esc(p.name + " · " + p.title + " · " + employeeModeLabel(p, true)) + '</option>').join(""); }
   function followOptions(selected) {
     const chairman = chairmanData();
     const chairmanOption = chairman ? '<option value="chairman"'+(selected==="chairman"?" selected":"")+'>♛ '+esc(chairman.name || "虚拟董事长")+' · 董事长</option>' : "";
-    return chairmanOption + options(selected);
+    return chairmanOption + options(selected,state.employees);
   }
   function renderProviderOptions(selected = $("employeeProvider").value) {
     const select = $("employeeProvider");
@@ -800,11 +920,14 @@ import { createCustomTour } from "./custom-tour.js";
   function renderEmployeeMode(mode = $("employeeMode")?.value) {
     const select = $("employeeMode"), bot = $("employeeBot"), field = $("employeeBotField"), hint = $("employeeModeHint");
     if (!select || !bot) return;
-    const active = mode === "bot" ? "bot" : "model";
+    const active = ["bot","npc"].includes(mode) ? mode : "model";
     if (select.value !== active) select.value = active;
-    bot.disabled = active === "model";
-    field?.classList.toggle("is-optional", active === "model");
-    if (hint) hint.textContent = active === "model"
+    bot.disabled = field.hidden = active !== "bot";
+    $("employeeProvider").disabled = $("employeeProviderField").hidden = active === "npc";
+    previewPersona(state);
+    if (hint) hint.textContent = active === "npc"
+      ? "NPC 可互动、巡查和自主活动，不接模型任务。保存为 NPC 会解除模型和机器人绑定。"
+      : active === "model"
       ? "该员工只通过文本 Provider 执行模型任务，不需要占用或绑定机器人账号。"
       : "机器人 ID 只作为这个员工的身份标记；实际任务和辩论仍通过文本 Provider 调用模型。";
   }
@@ -841,19 +964,20 @@ import { createCustomTour } from "./custom-tour.js";
     refreshChoices(room,'<option value="">所有办公室</option>'+TEAM_ROOMS.map(id=>'<option value="'+esc(id)+'">'+esc(sceneInfo(id).label)+'</option>').join(""));
     refreshChoices(department,'<option value="">所有部门</option>'+[...new Set(state.employees.map(p=>p.department).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-CN")).map(value=>'<option value="'+esc(value)+'">'+esc(value)+'</option>').join(""));
     refreshChoices(status,'<option value="">全部状态</option>'+[...new Set([...finderStatuses,...state.employees.map(p=>p.status).filter(Boolean)])].map(id=>'<option value="'+esc(id)+'">'+esc(labels[id]||id)+'</option>').join(""));
+    const mode=$("employeeModeFilter").value;
     const terms=field.value.normalize("NFKC").trim().toLowerCase().split(/\s+/).filter(Boolean);
     const matches=state.employees.filter(p=>{
-      const searchable=[p.name,p.title,p.department].join(" ").normalize("NFKC").toLowerCase();
-      return terms.every(term=>searchable.includes(term))&&(!room.value||seatRoom(p.seat_id)===room.value)&&(!department.value||p.department===department.value)&&(!status.value||p.status===status.value);
+      const searchable=[p.name,p.title,p.department,personaName(state,p),employeeModeLabel(p)].join(" ").normalize("NFKC").toLowerCase();
+      return (!mode||mode===p.agent_mode)&&terms.every(term=>searchable.includes(term))&&(!room.value||seatRoom(p.seat_id)===room.value)&&(!department.value||p.department===department.value)&&(!status.value||p.status===status.value);
     });
     const count="显示 "+matches.length+" / "+state.employees.length+" 位同事";
     if($("employeeResultsCount").textContent!==count)$("employeeResultsCount").textContent=count;
-    const modelCount=state.employees.filter(person=>Boolean(person.provider_id)).length;
-    const modelOnlyCount=state.employees.filter(person=>person.agent_mode!=="bot").length;
-    const identityCount=state.employees.filter(person=>person.agent_mode==="bot").length;
-    const summary="模型已配置 "+modelCount+" / "+state.employees.length+" · 仅模型员工 "+modelOnlyCount+" · 身份标记模式 "+identityCount;
+    const models=state.employees.filter(isModel), npcCount=state.employees.length-models.length;
+    const modelCount=models.filter(person=>Boolean(person.provider_id)).length;
+    $("employeeBulkApply").disabled=!models.length;
+    const summary="本地 NPC "+npcCount+" · 模型员工 "+models.length+" · 已配置模型 "+modelCount+" / "+models.length+" · 空工位 "+(Object.keys(state.layout).length-state.employees.length);
     if($("employeeSetupSummary")?.textContent!==summary)$("employeeSetupSummary").textContent=summary;
-    const signature=JSON.stringify([matches.map(p=>[p.id,p.name,p.title,p.department,p.seat_id,p.status,p.color,p.bot_id,p.provider_id,p.agent_mode,seatLabel(p.seat_id)]),state.employees.length>0]);
+    const signature=JSON.stringify([matches.map(p=>[p.id,p.name,p.title,p.department,p.seat_id,p.status,p.color,p.bot_id,p.provider_id,p.agent_mode,p.persona_id,p.autonomous,seatLabel(p.seat_id)]),state.employees.length>0]);
     if(signature===employeeSignature)return;
     employeeSignature=signature;
     const list=$("employeeList"), focused=document.activeElement;
@@ -861,7 +985,7 @@ import { createCustomTour } from "./custom-tour.js";
     list.innerHTML=matches.length?matches.map(p=>{
       const canFollow=!["off","away"].includes(p.status), id=esc(p.id);
       const stateClass=finderStatuses.includes(p.status)?p.status:"idle";
-      return '<div class="employee-result"><button type="button" class="employee-card" data-employee="'+id+'"><span class="employee-avatar-mini" style="--mini-color:'+(/^#[0-9a-f]{6}$/i.test(p.color)?p.color:"#684d46")+'">'+esc(p.name.slice(0,1))+'</span><span class="employee-copy"><b>'+esc(p.name)+'</b><small>'+esc(p.title)+(p.department?' · '+esc(p.department):"")+'</small><small>'+esc(seatLabel(p.seat_id))+'</small><small>'+esc(employeeModeLabel(p))+' · '+(p.provider_id?"已配置模型":"待绑定模型")+'</small></span><span class="employee-state '+stateClass+'"><i></i>'+esc(labels[p.status]||p.status)+'</span></button><button type="button" class="btn-soft employee-locate" data-locate-employee="'+id+'" aria-label="'+esc("定位 "+p.name+" 的工位或跟随镜头")+'">'+(canFollow?"定位 / 跟随":"查看工位")+'</button></div>';
+      return '<div class="employee-result"><button type="button" class="employee-card" data-employee="'+id+'"><span class="employee-avatar-mini" style="--mini-color:'+(/^#[0-9a-f]{6}$/i.test(p.color)?p.color:"#684d46")+'">'+esc(p.name.slice(0,1))+'</span><span class="employee-copy"><b>'+esc(p.name)+'</b><small>'+esc(p.title)+(p.department?' · '+esc(p.department):"")+'</small><small>'+esc(seatLabel(p.seat_id))+'</small><small>'+esc(employeeModeLabel(p,true))+' · '+esc(personaName(state,p))+' · '+(isModel(p)?(p.provider_id?"已配置模型":"待绑定模型"):p.autonomous?"自主日常":"手动互动")+'</small></span><span class="employee-state '+stateClass+'"><i></i>'+esc(labels[p.status]||p.status)+'</span></button><button type="button" class="btn-soft employee-locate" data-locate-employee="'+id+'" aria-label="'+esc("定位 "+p.name+" 的工位或跟随镜头")+'">'+(canFollow?"定位 / 跟随":"查看工位")+'</button></div>';
     }).join(""):'<p class="empty-note">'+(state.employees.length?"没有符合筛选条件的同事。":"还没有同事，点击「添加同事」开始组建团队。")+'</p>';
     if(restore){
       const [id,locate]=restore, key=locate?"locateEmployee":"employee";
@@ -889,28 +1013,34 @@ import { createCustomTour } from "./custom-tour.js";
   }
   function renderEmployees() {
     renderEmployeeFinder();
+    const models=state.employees.filter(isModel);
+    $("workTeamHint").textContent=models.length+" 位模型员工可选，NPC 不参与模型工作。"+(models.length<3?"辩论需要三位不同的模型员工。":"");
+    $("taskForm").querySelector("button").disabled=!models.length;
+    $("meetingForm").querySelector("button").disabled=models.length<3;
     for (const [i, key] of ["taskOwner","rolePro","roleCon","roleJudge"].entries()) {
       const select=$(key), previous=select.value;
-      const selected=select.dataset.choicesReady?previous:state.employees[Math.max(0,i-1)]?.id;
+      const selected=select.dataset.choicesReady?previous:models[Math.max(0,i-1)]?.id;
       const list='<option value="">请选择员工</option>'+options("");
       if(select.innerHTML!==list){
         select.innerHTML=list;
-        select.value=state.employees.some(person=>person.id===selected)?selected:"";
+        select.value=models.some(person=>person.id===selected)?selected:"";
       }
       select.dataset.choicesReady="true";
     }
     const follow = $("followEmployee"), currentFollow = follow.value;
-    const followId = currentFollow === "chairman" || state.employees.some(person => person.id === currentFollow) ? currentFollow : "";
-    const followList='<option value="">自由全景</option>'+followOptions("");
+    const followId = currentFollow === "chairman" || state.employees.some(person => person.id === currentFollow&&!["off","away"].includes(person.status)) ? currentFollow : "";
+    if(currentFollow&&!followId && renderer3d?.followId) renderer3d.setFollow("");
+    const followList='<option value="">自由视角</option>'+followOptions("");
     if(follow.innerHTML!==followList)follow.innerHTML=followList;
     if(follow.value!==followId)follow.value=followId;
     if (followId === "chairman") { $("stopPatrol").hidden = true; }
     const followed = state.employees.find(person => person.id === followId);
     $("stopPatrol").hidden = followId === "chairman" || !Array.isArray(followed?.scene_route) || !followed.scene_route.length;
     const target = $("bossTarget"), targetId = target.value === "chairman" || state.employees.some(p => p.id === target.value) ? target.value : "";
-    const targetList='<option value="">公司装修指令</option>'+(chairmanData()?'<option value="chairman">♛ 虚拟董事长 · 董事长</option>':"")+options("");
+    const targetList='<option value="">公司装修指令</option>'+(chairmanData()?'<option value="chairman">♛ 虚拟董事长 · 董事长</option>':"")+options("",state.employees);
     if(target.innerHTML!==targetList)target.innerHTML=targetList;
     if(target.value!==targetId)target.value=targetId;
+    renderCommandHint();
   }
   function renderActivities() {
     $("activityList").innerHTML = state.activities.slice(0,30).map(a => '<div class="activity-item"><span class="activity-icon">' + ({boss:"♛",model:"◈",life:"☕"}[a.kind] || "✦") + '</span><span class="activity-text">' + esc(a.text) + '</span><time class="activity-time">' + time(a.time) + '</time></div>').join("") || '<p class="empty-note">办公室已准备好，等你安排第一件事。</p>';
@@ -992,7 +1122,7 @@ import { createCustomTour } from "./custom-tour.js";
     const oldAction=document.activeElement;
     const oldActionLabel=oldAction===oldAssignee?"select":$("jobActions").contains(oldAction)?oldAction.textContent:"";
     const sameJob=jobDetailsSignature.startsWith(job.id+"|");
-    const signature=job.id+"|"+JSON.stringify([job,state.employees.map(p=>[p.id,p.name,p.title])]);
+    const signature=job.id+"|"+JSON.stringify([job,state.employees.map(p=>[p.id,p.name,p.title,p.agent_mode])]);
     if(signature===jobDetailsSignature)return;
     jobDetailsSignature=signature;
     $("jobDetails").innerHTML = '<h3>' + esc(job.title) + '</h3><p>' + esc(labels[job.status]) + ' · ' + esc(job.reason) + '</p>' +
@@ -1066,12 +1196,14 @@ import { createCustomTour } from "./custom-tour.js";
     if (!seats.length) return toast((Object.keys(state.layout || {}).length || 0) + " 个工位已满，请先移除或调整同事");
     $("dialogTitle").textContent = person ? "员工档案" : "添加一位同事";
     renderBotOptions(person?.bot_id || ""); renderProviderOptions(person?.provider_id || "");
-    for (const [id,key,fallback] of [["employeeId","id",""],["employeeName","name",""],["employeeTitle","title",""],["employeeColor","color","#ee9d68"],["employeeDepartment","department","创意工作室"],["employeeMode","agent_mode","model"],["employeeBot","bot_id",""],["employeeProvider","provider_id",""],["employeePersonality","personality","友善、简洁，认真说明依据"]]) $(id).value = person?.[key] || fallback;
+    for (const [id,key,fallback] of [["employeeId","id",""],["employeeName","name",""],["employeeTitle","title",""],["employeeColor","color","#ee9d68"],["employeeDepartment","department","创意工作室"],["employeeMode","agent_mode","model"],["employeeBot","bot_id",""],["employeeProvider","provider_id",""],["employeePersonality","personality",""]]) $(id).value = person?.[key] ?? fallback;
+    setupPersona(state,person);
     renderEmployeeMode(person?.agent_mode || "model");
     $("employeeSeat").innerHTML = seats.map(s=>'<option value="'+esc(s)+'">'+esc(seatLabel(s))+'</option>').join("");
     $("employeeSeat").value = person?.seat_id || seat || seats[0];
     $("deleteEmployee").hidden = !person;
     $("employeeDialog").showModal();
+    $("employeeDialog").scrollTop=0;
   }
   function download(name, value) {
     const url = URL.createObjectURL(new Blob([JSON.stringify(value,null,2)],{type:"application/json"}));
@@ -1083,17 +1215,41 @@ import { createCustomTour } from "./custom-tour.js";
     $("dateLabel").textContent = now.toLocaleDateString("zh-CN",{timeZone:state.policy.timezone,month:"long",day:"numeric",weekday:"long"});
     $("sceneClock").textContent = state.policy.timezone + " " + time(now);
   }
+  function selectInteractionGroup(group) {
+    for(const button of document.querySelectorAll("[data-group]")) button.setAttribute("aria-pressed",String(button.dataset.group===group));
+    for(const button of $("interactionChoices").children) button.hidden=interactions[button.dataset.action].group!==group;
+    $("partnerField").hidden=group!=="pair";
+    if(group==="pair" && !$("interactionLead").value)$("interactionLead").selectedIndex=1;
+    updatePartners();
+  }
+  function updatePartners(){
+    const lead=$("interactionLead").value, partner=$("interactionPartner"), last=partner.value;
+    const others=state.employees.filter(p=>availableForAction(p)&&p.id!==lead);
+    partner.innerHTML='<option value="">自动匹配</option>'+options("",others);
+    if(others.some(p=>p.id===last))partner.value=last;
+  }
   function openInteractionDialog() {
-    if (!state?.employees?.some(person=>!["off","away"].includes(person.status))) return toast("先安排至少一位同事上班",true);
-    if (interactionSession) return toast("上一场互动还没有结束，请稍等",true);
+    const available=state?.employees.filter(availableForAction);
+    if (!available?.length) return toast(state?.office_open?"当前没有空闲同事":"公司已下班，开门后可以安排互动",true);
+    if (interactionSession) return toast("可在进行中的互动卡上选择结束",true);
+    const lead=$("interactionLead"), selected=currentFocus().person;
+    lead.innerHTML='<option value="">随机一位空闲同事</option>'+options("",available);
+    if(selected&&availableForAction(selected))lead.value=selected.id;
+    $("interactionPartner").value="";
+    const pair=document.querySelector('[data-group="pair"]');
+    pair.disabled=available.length<2;
+    pair.title=pair.disabled?"需要两位空闲同事":"";
+    selectInteractionGroup("desk");
     $("interactionDialog").showModal();
+    $("interactionDialog").scrollTop=0;
   }
   function openMeetingShortcut() {
     setTab("workbench"); $("meetingForm").scrollIntoView({block:"center"}); $("meetingTitle").focus();
   }
   function openTaskShortcut(employeeId) {
     const owner=$("taskOwner"),field=$("taskTitle");
-    if(!employeeId||![...owner.options].some(option=>option.value===employeeId))return toast("先选择一位有效的员工",true);
+    if(!state.employees.some(isModel))return toast("请先添加一位模型员工，NPC 可以参与本地互动和巡查",true);
+    if(!employeeId||![...owner.options].some(option=>option.value===employeeId))return toast("先选择一位模型员工",true);
     setTab("workbench");
     owner.value=employeeId;
     field.scrollIntoView({block:"center"});
@@ -1134,7 +1290,7 @@ import { createCustomTour } from "./custom-tour.js";
     return customTourControls=createCustomTour(sceneDirectory());
   }
   function wire() {
-    wireChairmanDriving();
+    wireChairmanDriving(); wireDeck();
     // Keep secondary mouse gestures inside the scene. Preserve keyboard menus and touch.
     const scene=$("officeScene");
     const blockRightMouse=event=>{
@@ -1147,18 +1303,19 @@ import { createCustomTour } from "./custom-tour.js";
       scene.addEventListener(type,blockRightMouse,true);
     }
     $("employeeQuery").addEventListener("input",renderEmployeeFinder);
-    for(const id of ["employeeRoomFilter","employeeDepartmentFilter","employeeStatusFilter"])$(id).addEventListener("change",renderEmployeeFinder);
+    for(const id of ["employeeRoomFilter","employeeDepartmentFilter","employeeStatusFilter","employeeModeFilter"])$(id).addEventListener("change",renderEmployeeFinder);
     $("employeeClearFilters").onclick=()=>{
-      for(const id of ["employeeQuery","employeeRoomFilter","employeeDepartmentFilter","employeeStatusFilter"])$(id).value="";
+      for(const id of ["employeeQuery","employeeRoomFilter","employeeDepartmentFilter","employeeStatusFilter","employeeModeFilter"])$(id).value="";
       renderEmployeeFinder(); $("employeeQuery").focus();
     };
     $("employeeBulkApply").onclick=async()=>{
-      if(!state.employees.length)return toast("还没有员工可以设置",true);
+      const count=state.employees.filter(isModel).length;
+      if(!count)return toast("还没有模型员工可以设置",true);
       const providerId=$("employeeBulkProvider").value;
       const provider=providers.find(item=>item.id===providerId);
       const label=provider ? (provider.model || provider.id) : "不绑定模型";
-      if(!await ask("将把全部 "+state.employees.length+" 位员工的文本 Provider 设置为“"+label+"”，机器人身份和工位不会改变。"))return;
-      if(await act("bulk_employee_provider",{provider_id:providerId}))toast(providerId?"已为全部员工设置文本 Provider":"已清除全部员工的模型绑定");
+      if(!await ask("将把 "+count+" 位模型员工的文本 Provider 设置为“"+label+"”。NPC、机器人身份和工位不会改变。"))return;
+      if(await act("bulk_employee_provider",{provider_id:providerId}))toast(providerId?"已为模型员工设置文本 Provider":"已清除模型员工的模型绑定");
     };
     $("findEmployeeShortcut").onclick=()=>{setTab("team");$("employeeQuery").focus();};
     $("employeeList").addEventListener("click",event=>{
@@ -1172,6 +1329,12 @@ import { createCustomTour } from "./custom-tour.js";
     document.querySelectorAll("dialog").forEach(dialog=>dialog.addEventListener("close",()=>dialog.querySelector(".dialog-feedback")?.remove()));
     document.querySelectorAll(".close-dialog").forEach(button => button.onclick = ()=>button.closest("dialog").close());
     $("employeeMode").addEventListener("change", () => renderEmployeeMode());
+    for(const id of ["employeePersona","employeeAutonomous"])$(id).onchange=()=>previewPersona(state);
+    setupRecruitment(()=>state,act,(person,count)=>{
+      toast("已安排 "+count+" 位 NPC 入职"+(state.office_open?"":"，开门后可查看日常"));
+      if(activeTab==="overview" && person && state.office_open)watchEmployee(person);
+      if(activeTab==="team")$("employeeClearFilters").click();
+    });
     for (const button of document.querySelectorAll("[data-tab]")) button.onclick = () => setTab(button.dataset.tab);
     $("nav-tabs")?.addEventListener("keydown", event => {
       const tabs = [...document.querySelectorAll("[data-tab]")], index = tabs.indexOf(document.activeElement);
@@ -1187,10 +1350,11 @@ import { createCustomTour } from "./custom-tour.js";
     $("chairmanBoard").onclick=()=>activateSceneObject("object-chairman-board");
     $("chairmanBoard").onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();activateSceneObject("object-chairman-board");}};
     $("toggleEvents").onclick = ()=>act("settings",{random_events:!state.random_events});
-    $("coffeeButton").onclick = async ()=>{if(await act("coffee"))addRecentAction("安排同事去茶水间","☕");}; $("randomButton").onclick = async ()=>{if(await act("event"))addRecentAction("触发办公室小事","✧");};
-    $("quickPatrol").onclick=patrolCurrentFocus;
+    $("coffeeButton").onclick=()=>runInteraction("coffee");
+    $("randomButton").onclick = async ()=>{if(await act("event"))addRecentAction("触发办公室小事","✧");};
+    $("quickPatrol").onclick=()=>{followChairman();patrolCurrentFocus();};
     $("quickSpeak").onclick=speakAsChairman;
-    $("focusLocate").onclick=()=>{const focus=currentFocus();if(!focus.id)return toast("当前是全景视角，请先选择对象",true);if(focus.chairman)followChairman();else locateEmployee(focus.person);};
+    $("focusLocate").onclick=()=>{const person=currentFocus().person;if(person)focusBuildingScene(seatRoom(person.seat_id));};
     $("focusInteract").onclick=openInteractionDialog;
     $("focusAssignTask").onclick=()=>openTaskShortcut(currentFocus().id);
     $("focusPatrol").onclick=patrolCurrentFocus;
@@ -1204,7 +1368,7 @@ import { createCustomTour } from "./custom-tour.js";
       button.onclick = () => runInteraction(key); choices.append(button);
     }
     $("interactionButton").onclick = openInteractionDialog;
-    $("deskAssignTask").onclick=()=>{const employeeId=state.employees.find(person=>person.seat_id===activeDeskSeat)?.id;$("deskDialog").close();openTaskShortcut(employeeId);};
+    $("deskAssignTask").onclick=()=>{const owner=state.employees.find(p=>p.seat_id===activeDeskSeat);$("deskDialog").close();if(isModel(owner))openTaskShortcut(owner.id);else watchEmployee(owner);};
     $("deskDecorate").onclick=()=>{const seat=activeDeskSeat;$("deskDialog").close();openDecorationDialog(seat);};
     $("deskOpenEmployee").onclick=()=>{const seat=activeDeskSeat,person=state.employees.find(item=>item.seat_id===seat);$("deskDialog").close();openEmployee(person,seat);};
     $("meetingButton").onclick = openMeetingShortcut;
@@ -1232,7 +1396,8 @@ import { createCustomTour } from "./custom-tour.js";
         if(chairmanDriving)setChairmanDriving(false,false);
         renderer3d?.stopChairmanTour();
       }
-      if (!id) { focusBuildingScene("overview"); return; }
+      if (!id) { focusBuildingScene(focusedScene); return; }
+      if(person) return watchEmployee(person);
       rememberView();
       focusedFloor="";
       renderer3d?.setFollow(id);
@@ -1249,10 +1414,10 @@ import { createCustomTour } from "./custom-tour.js";
       if(!floor) return;
       focusBuildingFloor(floor);
     });
-    $("buildingScenes")?.addEventListener("click", event => {
-      const button=event.target.closest("[data-building-scene]");
-      if(button){focusBuildingScene(button.dataset.buildingScene);revealMobileEditingCanvas();}
-    });
+    $("roomJump").onchange=event=>{
+      if(event.target.value){focusBuildingScene(event.target.value);revealMobileEditingCanvas();}
+      else focusBuildingScene("overview");
+    };
     $("stopPatrol").onclick = async () => {
       const employeeId = $("followEmployee").value; if (!employeeId) return;
       const person = state.employees.find(item => item.id === employeeId);
@@ -1287,6 +1452,19 @@ import { createCustomTour } from "./custom-tour.js";
       }
       if (employeeId) {
         const person = state.employees.find(item => item.id === employeeId);
+        if(person?.agent_mode==="npc"&&!/巡查|巡视|巡检|巡逻|巡一圈|检查一下公司/.test(command)){
+          const commands=[
+            [/咖啡/,"coffee"],[/喝水|接水/,"water"],[/打印/,"print"],[/快递|取件|包裹/,"parcel"],
+            [/吃饭|午餐/,"lunch"],[/点心|饼干/,"snack"],[/午休|打盹|小憩/,"nap"],
+            [/归档|档案/,"archive"],[/浇水|绿植/,"plant"],[/散步|走一走/,"walk"],[/露台|远眺/,"garden"],
+            [/肩颈|拉伸|伸懒腰/,"stretch"],[/草图|画画/,"sketch"],[/打字/,"type"],[/整理工位|收拾桌面/,"tidy"],
+            [/做笔记|记要点/,"note"],[/读书|翻阅/,"read"],[/打招呼|挥手/,"wave"],[/打电话|接电话/,"wave_phone"]
+          ];
+          const key=commands.find(([pattern])=>pattern.test(command))?.[1];
+          if(!key)return toast("NPC 暂时不懂这条指令，请选择示例或到「现场 → 安排互动」选动作。",true);
+          if(runInteraction(key,person.id))$("bossCommand").value="";
+          return;
+        }
         if (await act("instruction", {employee_id:employeeId,title:command})) {
           $("bossCommand").value = ""; setTab("overview"); $("followEmployee").value = employeeId; renderer3d?.setFollow(employeeId);
           $("followSceneLabel").textContent = "跟随 " + (person?.name || "员工") + " · 自动切换场景";
@@ -1341,7 +1519,17 @@ import { createCustomTour } from "./custom-tour.js";
       if(key==="h" && activeTab==="overview"){event.preventDefault();setHudCollapsed(!hudCollapsed);}
     });
     $("addEmployee").onclick=()=>openEmployee();
-    $("employeeForm").onsubmit = async e => { e.preventDefault(); const data={}; for(const [id,key] of [["employeeId","id"],["employeeName","name"],["employeeTitle","title"],["employeeColor","color"],["employeeSeat","seat_id"],["employeeDepartment","department"],["employeeMode","agent_mode"],["employeeBot","bot_id"],["employeeProvider","provider_id"],["employeePersonality","personality"]]) data[key]=$(id).value; if(await act("employee",data)) $("employeeDialog").close(); };
+    $("employeeForm").onsubmit = async e => {
+      e.preventDefault();
+      const data={autonomous:$("employeeAutonomous").checked};
+      for(const [id,key] of [["employeeId","id"],["employeeName","name"],["employeeTitle","title"],["employeeColor","color"],["employeeSeat","seat_id"],["employeeDepartment","department"],["employeeMode","agent_mode"],["employeeBot","bot_id"],["employeeProvider","provider_id"],["employeePersona","persona_id"],["employeePersonality","personality"]]) data[key]=$(id).value;
+      const existing=state.employees.find(p=>p.id===data.id);
+      if(data.agent_mode==="npc"){
+        if((existing?.provider_id||existing?.bot_id) && !await ask("改为 NPC 将解除当前模型与机器人绑定，保留岗位、工位和性格。确认转换吗？"))return;
+        data.provider_id=""; data.bot_id="";
+      }
+      if(await act("employee",data)){$("employeeDialog").close();toast(data.name+" 的档案已保存");}
+    };
     $("deleteEmployee").onclick=async()=>{ if(await ask("移除这位员工？历史任务仍会保留。") && await act("remove_employee",{id:$("employeeId").value})) $("employeeDialog").close(); };
     $("jobSearch").addEventListener("input",renderJobs);
     $("jobFilter").addEventListener("change",renderJobs);
@@ -1390,7 +1578,8 @@ import { createCustomTour } from "./custom-tour.js";
       if(window.CompanyOffice3D) {
         try {
           renderer3d=window.CompanyOffice3D.create($("officeScene"),{
-            onEmployee:id=>{ if (id==="chairman") setChairmanDriving(true); else openEmployee(state.employees.find(p=>p.id===id)); },
+            onEmployee:id=>{ if(id==="chairman"){changeDeck("chief");followChairman();}else watchEmployee(state.employees.find(p=>p.id===id)); },
+            onEmployeeActivity:()=>{if(activeTab==="overview")renderFocusCard();},
             onSeat:seat=>seatClick(seat),
             onObject:activateSceneObject,
             onMove:async(seat,pos)=>{const layout=copy(state.layout);layout[seat]=pos;await act("scene",{layout});},
@@ -1436,6 +1625,10 @@ import { createCustomTour } from "./custom-tour.js";
           $("chairmanTourProgress").hidden=false;
           $("chairmanDriveHint").hidden=false;
           $("resetCamera").hidden=false;
+          if(state.office_open && state.employees.length){
+            const populated=TEAM_ROOMS.map(id=>({id,count:state.employees.filter(p=>seatRoom(p.seat_id)===id).length}));
+            focusBuildingScene(populated.sort((a,b)=>b.count-a.count)[0].id,false);
+          }
         } catch(error) { console.warn("WebGL office fallback:",error); toast("未检测到可用的 3D 图形环境，已启用兼容办公室场景"); }
       }
     }
